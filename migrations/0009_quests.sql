@@ -1,6 +1,6 @@
 -- 30 Days of Divine quest service (divinevideo/divine-badges#37).
 -- Retention: all four tables are unbounded on purpose. quest_accounts holds
--- one row per new joiner who opens the quest, quest_completions at most 30
+-- one row per account that opens the quest, quest_completions at most 30
 -- per account, quest_day_unlocks at most 30 per account, and quest_schedule
 -- is a fixed seed.
 
