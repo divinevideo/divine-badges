@@ -89,6 +89,12 @@ pub const DEFAULT_QUEST_HOLDOUT_PERCENT: u8 = 10;
 
 impl QuestConfig {
     pub fn parse(enabled: Option<&str>, holdout_percent: Option<&str>) -> Result<Self, AppError> {
+        if enabled != Some("true") {
+            return Ok(Self {
+                enabled: false,
+                holdout_percent: DEFAULT_QUEST_HOLDOUT_PERCENT,
+            });
+        }
         let holdout_percent = match holdout_percent.map(str::trim).filter(|v| !v.is_empty()) {
             None => DEFAULT_QUEST_HOLDOUT_PERCENT,
             Some(value) => value
@@ -100,7 +106,7 @@ impl QuestConfig {
                 })?,
         };
         Ok(Self {
-            enabled: enabled == Some("true"),
+            enabled: true,
             holdout_percent,
         })
     }

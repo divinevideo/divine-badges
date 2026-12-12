@@ -75,26 +75,34 @@ mod quest_config {
     }
 
     #[test]
+    fn disabled_quests_ignore_invalid_holdout_settings() {
+        let config = QuestConfig::parse(Some("false"), Some("invalid")).unwrap();
+        assert!(!config.enabled);
+    }
+
+    #[test]
     fn holdout_percent_parses_and_rejects_over_100() {
         assert_eq!(
-            QuestConfig::parse(None, Some("25"))
+            QuestConfig::parse(Some("true"), Some("25"))
                 .unwrap()
                 .holdout_percent,
             25
         );
         assert_eq!(
-            QuestConfig::parse(None, Some("0")).unwrap().holdout_percent,
+            QuestConfig::parse(Some("true"), Some("0"))
+                .unwrap()
+                .holdout_percent,
             0
         );
         assert_eq!(
-            QuestConfig::parse(None, Some("100"))
+            QuestConfig::parse(Some("true"), Some("100"))
                 .unwrap()
                 .holdout_percent,
             100
         );
-        assert!(QuestConfig::parse(None, Some("101")).is_err());
-        assert!(QuestConfig::parse(None, Some("ten")).is_err());
-        assert!(QuestConfig::parse(None, Some("-1")).is_err());
+        assert!(QuestConfig::parse(Some("true"), Some("101")).is_err());
+        assert!(QuestConfig::parse(Some("true"), Some("ten")).is_err());
+        assert!(QuestConfig::parse(Some("true"), Some("-1")).is_err());
     }
 }
 
