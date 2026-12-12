@@ -1,9 +1,10 @@
 #[cfg(target_arch = "wasm32")]
 mod wasm_entry {
+    use futures::StreamExt;
     use worker::{Context, Env, Method, Request, Response, ScheduleContext, ScheduledEvent};
 
     use crate::clock::{Clock, SystemClock};
-    use crate::config::{binding_string, AppConfig};
+    use crate::config::{binding_string, AppConfig, QuestConfig};
     use crate::discord::WasmDiscordClient;
     use crate::divine_api::{WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient};
     use crate::engagement::EngagementCampaignClient;
@@ -11,6 +12,13 @@ mod wasm_entry {
     use crate::nip19::encode_npub;
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
     use crate::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
+    use crate::quests::adapters::{RelayEarliestEventLookup, StubAccountProtection};
+    use crate::quests::handlers::{
+        get_progress, post_report, put_featuring, QuestDeps, QuestError,
+    };
+    use crate::quests::nip98::verify_nip98_header;
+    use crate::quests::repository::D1QuestRepository;
+    use crate::quests::routes::{classify_quest_route, error_body, QuestRoute};
     use crate::relay_client::WasmRelayClient;
     use crate::repository::D1AwardRepository;
     use crate::use_cases::run_award_tick;
@@ -19,6 +27,9 @@ mod wasm_entry {
     pub async fn fetch(req: Request, env: Env, _ctx: Context) -> worker::Result<Response> {
         let method = req.method();
         let path = req.path();
+        if let Some(route) = classify_quest_route(path.as_str(), method.as_ref()) {
+            return serve_quest(req, env, route).await;
+        }
         match (method, classify_public_route(path.as_str())) {
             (Method::Get, PublicRouteMatch::LandingPage) => serve_landing_page(env).await,
             (Method::Get, PublicRouteMatch::Health) => Response::ok("ok"),
@@ -39,6 +50,119 @@ mod wasm_entry {
             }
             _ => Response::error("Not Found", 404),
         }
+    }
+
+    /// Quest routes. With the kill switch off they answer 404 before any
+    /// database or relay access.
+    async fn serve_quest(
+        mut req: Request,
+        env: Env,
+        route: QuestRoute,
+    ) -> worker::Result<Response> {
+        let config = match QuestConfig::from_env(&env) {
+            Ok(config) => config,
+            Err(error) => {
+                worker::console_error!("quest config: {}", error);
+                return quest_error(500, "internal_error", "quest configuration is invalid");
+            }
+        };
+        if !config.enabled {
+            return Response::error("Not Found", 404);
+        }
+        match route {
+            QuestRoute::NotFound => return quest_error(404, "not_found", "unknown quest route"),
+            QuestRoute::MethodNotAllowed => {
+                return quest_error(405, "method_not_allowed", "method not allowed")
+            }
+            QuestRoute::Progress | QuestRoute::Reports | QuestRoute::Featuring => {}
+        }
+
+        let url = req.url()?;
+        let method = req.method().to_string();
+        let header = req.headers().get("authorization")?;
+        let unauthorized = || quest_error(401, "unauthorized", "invalid NIP-98 authorization");
+        let auth =
+            match verify_nip98_header(header.as_deref(), &method, url.as_str(), chrono::Utc::now())
+            {
+                Ok(auth) => auth,
+                Err(_) => return unauthorized(),
+            };
+        // The report and featuring bodies carry at most two small fields.
+        const MAX_QUEST_BODY_BYTES: usize = 8 * 1024;
+        let invalid_body = || quest_error(400, "invalid_request", "could not read request body");
+        let mut body = Vec::new();
+        if req.inner().body().is_some() {
+            let Ok(mut stream) = req.stream() else {
+                return invalid_body();
+            };
+            while let Some(chunk) = stream.next().await {
+                let Ok(chunk) = chunk else {
+                    return invalid_body();
+                };
+                if chunk.len() > MAX_QUEST_BODY_BYTES - body.len() {
+                    return quest_error(413, "invalid_request", "quest request body is too large");
+                }
+                body.extend(chunk);
+            }
+        }
+        let pubkey = match auth.verify_payload(&body) {
+            Ok(pubkey) => pubkey,
+            Err(_) => return unauthorized(),
+        };
+
+        let nsec = match binding_string(&env, "NOSTR_ISSUER_NSEC") {
+            Ok(value) => value,
+            Err(_) => return quest_error(500, "internal_error", "issuer key not configured"),
+        };
+        let relay_url = binding_string(&env, "DIVINE_RELAY_URL")
+            .unwrap_or_else(|_| "wss://relay.divine.video".into());
+        let relay = match WasmRelayClient::new(relay_url, &nsec) {
+            Ok(relay) => relay,
+            Err(error) => return quest_error(500, "internal_error", &error.to_string()),
+        };
+        let repository = D1QuestRepository::new(env.d1("DB")?);
+        let lookup = RelayEarliestEventLookup::new(&relay);
+        let protection = StubAccountProtection;
+        let deps = QuestDeps {
+            repo: &repository,
+            lookup: &lookup,
+            protection: &protection,
+            holdout_percent: config.holdout_percent,
+        };
+        let now = chrono::Utc::now();
+
+        let result = match route {
+            QuestRoute::Progress => {
+                let tz = url
+                    .query_pairs()
+                    .find(|(key, _)| key == "tz")
+                    .map(|(_, value)| value.into_owned());
+                match tz {
+                    Some(tz) => get_progress(&deps, &pubkey, &tz, now).await.map(Some),
+                    None => Err(QuestError::InvalidRequest),
+                }
+            }
+            QuestRoute::Reports => post_report(&deps, &pubkey, &body, now).await.map(Some),
+            QuestRoute::Featuring => put_featuring(&deps, &pubkey, &body).await.map(|()| None),
+            QuestRoute::NotFound | QuestRoute::MethodNotAllowed => {
+                return quest_error(404, "not_found", "unknown quest route")
+            }
+        };
+
+        match result {
+            Ok(Some(progress)) => Response::from_json(&progress),
+            Ok(None) => Ok(Response::empty()?.with_status(204)),
+            Err(error) => {
+                if error == QuestError::Unavailable {
+                    worker::console_error!("quest request unavailable for pubkey {}", pubkey);
+                }
+                quest_error(error.status(), error.code(), &error.to_string())
+            }
+        }
+    }
+
+    fn quest_error(status: u16, code: &str, message: &str) -> worker::Result<Response> {
+        Ok(Response::from_json(&error_body(code, message))?.with_status(status))
     }
 
     #[worker::event(scheduled)]

@@ -76,6 +76,50 @@ fn is_valid_dns_username(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
 }
 
+/// Settings for the 30 Days of Divine quest routes. Separate from
+/// `AppConfig` so the quest routes need none of the award secrets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuestConfig {
+    /// Kill switch: quest routes answer 404 unless `QUESTS_ENABLED` is "true".
+    pub enabled: bool,
+    pub holdout_percent: u8,
+}
+
+pub const DEFAULT_QUEST_HOLDOUT_PERCENT: u8 = 10;
+
+impl QuestConfig {
+    pub fn parse(enabled: Option<&str>, holdout_percent: Option<&str>) -> Result<Self, AppError> {
+        if enabled != Some("true") {
+            return Ok(Self {
+                enabled: false,
+                holdout_percent: DEFAULT_QUEST_HOLDOUT_PERCENT,
+            });
+        }
+        let holdout_percent = match holdout_percent.map(str::trim).filter(|v| !v.is_empty()) {
+            None => DEFAULT_QUEST_HOLDOUT_PERCENT,
+            Some(value) => value
+                .parse::<u8>()
+                .ok()
+                .filter(|percent| *percent <= 100)
+                .ok_or_else(|| {
+                    AppError::Config(format!("QUEST_HOLDOUT_PERCENT must be 0-100, got {value}"))
+                })?,
+        };
+        Ok(Self {
+            enabled: true,
+            holdout_percent,
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn from_env(env: &worker::Env) -> Result<Self, AppError> {
+        Self::parse(
+            optional_binding_string(env, "QUESTS_ENABLED").as_deref(),
+            optional_binding_string(env, "QUEST_HOLDOUT_PERCENT").as_deref(),
+        )
+    }
+}
+
 pub fn validate_base_url(value: &str) -> Result<(), AppError> {
     if value.trim().is_empty() {
         Err(AppError::Config("missing base url".into()))

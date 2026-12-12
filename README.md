@@ -76,6 +76,8 @@ Non-secret settings are committed as `[vars]` in `wrangler.toml`:
 | `DIVINE_BADGE_IMAGE_URL` | Default badge artwork used when seeding definitions |
 | `DIVINE_CREATOR_BASE_URL` | Base URL for winner creator links on the landing page |
 | `ENGAGEMENT_API_BASE_URL` | Base URL for the divine-engagement campaign API; empty, or either Access secret below missing, disables campaign creation |
+| `QUESTS_ENABLED` | Kill switch for the 30 Days of Divine quest routes; anything but `"true"` makes every `/v1/quests/` route answer 404 before touching D1 or the relay. Defaults to `"false"` |
+| `QUEST_HOLDOUT_PERCENT` | Share of new accounts (0-100) placed in the measurement holdout that gets no quest. Defaults to `10` |
 
 Secrets must be set with `wrangler secret put` before deploying. They are read from the worker's secret bindings, never from `wrangler.toml`:
 
@@ -96,6 +98,20 @@ wrangler secret put ENGAGEMENT_ACCESS_CLIENT_SECRET # Access service-token clien
 ```
 
 The Worker reads each binding as either a var or a secret, so the five vars above can be moved to secrets if you prefer to keep them out of `wrangler.toml`. If you are upgrading an existing database, make sure migration `0003_winner_nip05.sql` is applied so winner links can prefer Divine `nip05` handles.
+
+## 30 Days of Divine quests
+
+The Worker serves the quest API defined by the contract in divinevideo/divine-mobile `mobile/docs/THIRTY_DAYS_OF_DIVINE_API.md`, under `/v1/quests/thirty-days`:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /progress?tz=<IANA zone>` | Enrolls the account on its first call and returns its progress |
+| `POST /reports` | Records an app-confirmed quest as done |
+| `PUT /featuring` | Saves a finisher's New Diviners choice |
+
+Every request is authenticated with NIP-98: the signer is the account. The routes stay off until `QUESTS_ENABLED` is `"true"`. In this first slice, public quests never become done and no quest badges are awarded; see `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
+
+The quest tables come from migration `0009_quests.sql`. Apply it to the shared D1 database, as described under Deployment, before merging the change that adds it.
 
 ## Deployment
 

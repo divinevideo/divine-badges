@@ -1,6 +1,6 @@
 use chrono::Utc;
-use k256::schnorr::signature::hazmat::PrehashSigner;
-use k256::schnorr::SigningKey;
+use k256::schnorr::signature::hazmat::{PrehashSigner, PrehashVerifier};
+use k256::schnorr::{Signature, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -37,6 +37,49 @@ pub struct SignedNostrEvent {
     pub content: String,
     pub tags: Vec<Vec<String>>,
     pub sig: String,
+}
+
+impl SignedNostrEvent {
+    pub(crate) fn verified_id(&self) -> Option<[u8; 32]> {
+        let id = event_id(
+            &self.pubkey,
+            self.created_at,
+            self.kind,
+            &self.tags,
+            &self.content,
+        )
+        .ok()?;
+        (hex::encode(id) == self.id).then_some(id)
+    }
+
+    pub(crate) fn verifies_signature(&self, id: &[u8; 32]) -> bool {
+        let Ok(pubkey) = hex::decode(&self.pubkey) else {
+            return false;
+        };
+        let Ok(key) = VerifyingKey::from_bytes(&pubkey) else {
+            return false;
+        };
+        let Ok(sig) = hex::decode(&self.sig) else {
+            return false;
+        };
+        let Ok(sig) = Signature::try_from(sig.as_slice()) else {
+            return false;
+        };
+        key.verify_prehash(id, &sig).is_ok()
+    }
+}
+
+fn event_id(
+    pubkey: &str,
+    created_at: i64,
+    kind: u16,
+    tags: &[Vec<String>],
+    content: &str,
+) -> Result<[u8; 32], serde_json::Error> {
+    let serialized = serde_json::to_vec(&serde_json::json!([
+        0, pubkey, created_at, kind, tags, content
+    ]))?;
+    Ok(Sha256::digest(serialized).into())
 }
 
 pub fn build_badge_award_tags(
@@ -120,19 +163,11 @@ impl NostrSigner for CrateNostrSigner {
     fn sign(&self, event: &UnsignedNostrEvent) -> Result<SignedNostrEvent, String> {
         let created_at = unix_timestamp();
         let pubkey = self.public_key();
-        let serialized = serde_json::to_string(&serde_json::json!([
-            0,
-            pubkey,
-            created_at,
-            event.kind,
-            event.tags,
-            event.content
-        ]))
-        .map_err(|err| err.to_string())?;
-        let id_bytes = Sha256::digest(serialized.as_bytes());
+        let id_bytes = event_id(&pubkey, created_at, event.kind, &event.tags, &event.content)
+            .map_err(|err| err.to_string())?;
         let signature = self
             .signing_key
-            .sign_prehash(id_bytes.as_slice())
+            .sign_prehash(&id_bytes)
             .map_err(|err| err.to_string())?;
         let id = hex::encode(id_bytes);
         let sig = hex::encode(signature.to_bytes());

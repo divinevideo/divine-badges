@@ -6,6 +6,7 @@ use crate::engagement::AutomatedCampaign;
 use crate::error::AppError;
 use crate::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim, DivinerCandidate};
 use crate::nostr::{DefinitionPublishResult, SignedNostrEvent};
+use crate::quests::model::{Completion, DayUnlock, QuestAccount, ScheduleEntry};
 
 #[async_trait(?Send)]
 pub trait AwardRepository {
@@ -178,4 +179,57 @@ pub trait DiscordClient {
 #[async_trait(?Send)]
 pub trait CampaignClient {
     async fn create_campaign(&self, campaign: &AutomatedCampaign) -> Result<(), AppError>;
+}
+
+/// Storage for 30 Days of Divine enrollment, schedule and completions.
+#[async_trait(?Send)]
+pub trait QuestRepository {
+    async fn load_account(&self, pubkey: &str) -> Result<Option<QuestAccount>, AppError>;
+    /// Insert the account unless a row exists, then return the stored row,
+    /// which is the other request's row when two first requests race.
+    async fn insert_account_if_absent(
+        &self,
+        account: &QuestAccount,
+    ) -> Result<QuestAccount, AppError>;
+    /// Atomically save the zone, day and newly observed cutoffs. Returns false
+    /// if another request changed the zone or day since the account was read.
+    async fn save_calendar(
+        &self,
+        account: &QuestAccount,
+        tz: &str,
+        max_day: u8,
+        unlocks: &[DayUnlock],
+    ) -> Result<bool, AppError>;
+    async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError>;
+    async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError>;
+    async fn load_completions(&self, pubkey: &str) -> Result<Vec<Completion>, AppError>;
+    /// True when this call wrote the completion.
+    async fn insert_completion_if_absent(
+        &self,
+        pubkey: &str,
+        completion: &Completion,
+    ) -> Result<bool, AppError>;
+    async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError>;
+}
+
+/// Whether the relay holds an event by an account from before a cutoff.
+/// Used to tell new accounts from existing ones.
+#[async_trait(?Send)]
+pub trait EarliestEventLookup {
+    async fn has_event_before(&self, pubkey: &str, before: DateTime<Utc>)
+        -> Result<bool, AppError>;
+}
+
+/// Whether an account gets the protected (minor) quest schedule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    Protected,
+    NotProtected,
+    /// No signal: no Keycast row, or no adapter configured.
+    Unknown,
+}
+
+#[async_trait(?Send)]
+pub trait AccountProtection {
+    async fn protection(&self, pubkey: &str) -> Result<Protection, AppError>;
 }
