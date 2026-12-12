@@ -51,6 +51,33 @@ pub fn verify_nip98(
     body: &[u8],
     now: DateTime<Utc>,
 ) -> Result<String, Nip98Error> {
+    verify_nip98_header(header, method, url, now)?.verify_payload(body)
+}
+
+pub(crate) struct VerifiedNip98 {
+    pubkey: String,
+    payload: Option<String>,
+    requires_payload: bool,
+}
+
+impl VerifiedNip98 {
+    pub(crate) fn verify_payload(self, body: &[u8]) -> Result<String, Nip98Error> {
+        if self.requires_payload || !body.is_empty() || self.payload.is_some() {
+            let expected = hex::encode(Sha256::digest(body));
+            if self.payload.as_deref() != Some(expected.as_str()) {
+                return Err(Nip98Error::PayloadMismatch);
+            }
+        }
+        Ok(self.pubkey)
+    }
+}
+
+pub(crate) fn verify_nip98_header(
+    header: Option<&str>,
+    method: &str,
+    url: &str,
+    now: DateTime<Utc>,
+) -> Result<VerifiedNip98, Nip98Error> {
     let event = decode(header.ok_or(Nip98Error::MissingHeader)?)?;
     // The pubkey is the account id, so only one spelling of a key is accepted.
     if !is_lower_hex(&event.pubkey, 64)
@@ -75,13 +102,12 @@ pub fn verify_nip98(
     if tag(&event, "method") != Some(method) {
         return Err(Nip98Error::MethodMismatch);
     }
-    if method == "POST" || method == "PUT" || !body.is_empty() {
-        let expected = hex::encode(Sha256::digest(body));
-        if tag(&event, "payload") != Some(expected.as_str()) {
-            return Err(Nip98Error::PayloadMismatch);
-        }
-    }
-    Ok(event.pubkey)
+    let payload = tag(&event, "payload").map(str::to_owned);
+    Ok(VerifiedNip98 {
+        pubkey: event.pubkey,
+        payload,
+        requires_payload: matches!(method, "POST" | "PUT"),
+    })
 }
 
 fn decode(header: &str) -> Result<SignedNostrEvent, Nip98Error> {

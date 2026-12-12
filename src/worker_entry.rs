@@ -1,5 +1,6 @@
 #[cfg(target_arch = "wasm32")]
 mod wasm_entry {
+    use futures::StreamExt;
     use worker::{Context, Env, Method, Request, Response, ScheduleContext, ScheduledEvent};
 
     use crate::clock::{Clock, SystemClock};
@@ -15,7 +16,7 @@ mod wasm_entry {
     use crate::quests::handlers::{
         get_progress, post_report, put_featuring, QuestDeps, QuestError,
     };
-    use crate::quests::nip98::verify_nip98;
+    use crate::quests::nip98::verify_nip98_header;
     use crate::quests::repository::D1QuestRepository;
     use crate::quests::routes::{classify_quest_route, error_body, QuestRoute};
     use crate::relay_client::WasmRelayClient;
@@ -79,22 +80,34 @@ mod wasm_entry {
         let url = req.url()?;
         let method = req.method().to_string();
         let header = req.headers().get("authorization")?;
-        if header.is_none() {
-            return quest_error(401, "unauthorized", "invalid NIP-98 authorization");
+        let unauthorized = || quest_error(401, "unauthorized", "invalid NIP-98 authorization");
+        let auth =
+            match verify_nip98_header(header.as_deref(), &method, url.as_str(), chrono::Utc::now())
+            {
+                Ok(auth) => auth,
+                Err(_) => return unauthorized(),
+            };
+        // The report and featuring bodies carry at most two small fields.
+        const MAX_QUEST_BODY_BYTES: usize = 8 * 1024;
+        let invalid_body = || quest_error(400, "invalid_request", "could not read request body");
+        let mut body = Vec::new();
+        if req.inner().body().is_some() {
+            let Ok(mut stream) = req.stream() else {
+                return invalid_body();
+            };
+            while let Some(chunk) = stream.next().await {
+                let Ok(chunk) = chunk else {
+                    return invalid_body();
+                };
+                if chunk.len() > MAX_QUEST_BODY_BYTES - body.len() {
+                    return quest_error(413, "invalid_request", "quest request body is too large");
+                }
+                body.extend(chunk);
+            }
         }
-        let body = match req.bytes().await {
-            Ok(body) => body,
-            Err(_) => return quest_error(400, "invalid_request", "could not read request body"),
-        };
-        let pubkey = match verify_nip98(
-            header.as_deref(),
-            &method,
-            url.as_str(),
-            &body,
-            chrono::Utc::now(),
-        ) {
+        let pubkey = match auth.verify_payload(&body) {
             Ok(pubkey) => pubkey,
-            Err(_) => return quest_error(401, "unauthorized", "invalid NIP-98 authorization"),
+            Err(_) => return unauthorized(),
         };
 
         let nsec = match binding_string(&env, "NOSTR_ISSUER_NSEC") {
