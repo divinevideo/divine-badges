@@ -201,20 +201,23 @@ mod wasm_client {
             };
             socket.set_onclose(Some(onclose.as_ref().unchecked_ref()));
 
-            match open_rx.await {
-                Ok(Ok(())) => {}
-                Ok(Err(message)) => return Err(AppError::Relay(message)),
-                Err(_) => return Err(AppError::Relay("relay open channel dropped".into())),
-            }
-
-            Ok(Self {
+            // Own the socket and callbacks before awaiting, so a failed open
+            // or a cancelled caller (the query timeout) detaches the callbacks
+            // and closes the socket through Drop.
+            let connection = Self {
                 socket,
                 messages,
                 _onopen: onopen,
                 _onerror: onerror,
                 _onmessage: onmessage,
                 _onclose: onclose,
-            })
+            };
+
+            match open_rx.await {
+                Ok(Ok(())) => Ok(connection),
+                Ok(Err(message)) => Err(AppError::Relay(message)),
+                Err(_) => Err(AppError::Relay("relay open channel dropped".into())),
+            }
         }
 
         fn send(&self, message: &serde_json::Value) -> Result<(), AppError> {
