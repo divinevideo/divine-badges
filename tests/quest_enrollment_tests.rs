@@ -181,9 +181,8 @@ fn holdout_is_deterministic_and_near_percent() {
         .filter(|pubkey| in_holdout(pubkey, 10))
         .count();
     assert!((900..=1100).contains(&held), "{held} of 10000 in holdout");
-    assert!(pubkeys
-        .iter()
-        .all(|pubkey| in_holdout(pubkey, 10) == in_holdout(pubkey, 10)));
+    assert!(in_holdout(&"01".repeat(32), 10));
+    assert!(!in_holdout(&"00".repeat(32), 10));
     assert!(!pubkeys.iter().any(|pubkey| in_holdout(pubkey, 0)));
     assert!(pubkeys.iter().all(|pubkey| in_holdout(pubkey, 100)));
 }
