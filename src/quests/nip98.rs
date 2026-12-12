@@ -1,6 +1,7 @@
 //! NIP-98 HTTP auth for quest requests. The signer is the account.
 
-use base64::Engine;
+use base64::engine::{general_purpose, DecodePaddingMode};
+use base64::{alphabet, Engine};
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -8,7 +9,11 @@ use thiserror::Error;
 use crate::nostr::SignedNostrEvent;
 
 pub const HTTP_AUTH_KIND: u16 = 27235;
-pub const MAX_CLOCK_SKEW_SECONDS: i64 = 60;
+pub const MAX_CLOCK_SKEW_SECONDS: u64 = 60;
+const AUTH_BASE64: general_purpose::GeneralPurpose = general_purpose::GeneralPurpose::new(
+    &alphabet::STANDARD,
+    general_purpose::PAD.with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 /// Every variant answers `401 unauthorized`; the variant is for logs and tests.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -57,12 +62,12 @@ pub fn verify_nip98(
     if event.kind != HTTP_AUTH_KIND {
         return Err(Nip98Error::WrongKind);
     }
+    if now.timestamp().abs_diff(event.created_at) > MAX_CLOCK_SKEW_SECONDS {
+        return Err(Nip98Error::Stale);
+    }
     let id = event.verified_id().ok_or(Nip98Error::BadEventId)?;
     if !event.verifies_signature(&id) {
         return Err(Nip98Error::BadSignature);
-    }
-    if (now.timestamp() - event.created_at).abs() > MAX_CLOCK_SKEW_SECONDS {
-        return Err(Nip98Error::Stale);
     }
     if tag(&event, "u") != Some(url) {
         return Err(Nip98Error::UrlMismatch);
@@ -81,7 +86,7 @@ pub fn verify_nip98(
 
 fn decode(header: &str) -> Result<SignedNostrEvent, Nip98Error> {
     let encoded = header.strip_prefix("Nostr ").ok_or(Nip98Error::Malformed)?;
-    let json = base64::engine::general_purpose::STANDARD
+    let json = AUTH_BASE64
         .decode(encoded.trim())
         .map_err(|_| Nip98Error::Malformed)?;
     serde_json::from_slice(&json).map_err(|_| Nip98Error::Malformed)

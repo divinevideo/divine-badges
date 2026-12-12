@@ -55,6 +55,21 @@ fn accepts_valid_get() {
 }
 
 #[test]
+fn accepts_unpadded_standard_base64() {
+    for url in [URL.to_string(), format!("{URL}&a=1"), format!("{URL}&a=12")] {
+        let event = sign(27235, tags(&url, "GET", None));
+        let padded = header(&event);
+        let unpadded = padded.trim_end_matches('=');
+        if unpadded != padded {
+            let result = verify_nip98(Some(unpadded), "GET", &url, b"", at(&event, 0));
+            assert_eq!(result, Ok(signer().public_key()));
+            return;
+        }
+    }
+    panic!("expected at least one base64 encoding to require padding");
+}
+
+#[test]
 fn accepts_post_with_matching_payload_hash() {
     let event = sign(27235, tags(REPORT_URL, "POST", Some(BODY)));
     let result = verify_nip98(

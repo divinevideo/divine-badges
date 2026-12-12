@@ -78,8 +78,14 @@ mod wasm_entry {
 
         let url = req.url()?;
         let method = req.method().to_string();
-        let body = req.bytes().await.unwrap_or_default();
         let header = req.headers().get("authorization")?;
+        if header.is_none() {
+            return quest_error(401, "unauthorized", "invalid NIP-98 authorization");
+        }
+        let body = match req.bytes().await {
+            Ok(body) => body,
+            Err(_) => return quest_error(400, "invalid_request", "could not read request body"),
+        };
         let pubkey = match verify_nip98(
             header.as_deref(),
             &method,
