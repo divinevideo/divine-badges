@@ -29,12 +29,26 @@ impl EarliestEventLookup for RelayEarliestEventLookup<'_> {
         pubkey: &str,
         before: DateTime<Utc>,
     ) -> Result<bool, AppError> {
+        // NIP-01's until is inclusive and event timestamps are whole seconds.
+        let until = before.timestamp() - i64::from(before.timestamp_subsec_nanos() == 0);
         let filter = serde_json::json!({
             "authors": [pubkey],
-            "until": before.timestamp(),
+            "until": until,
             "limit": 1,
         });
         let events = self.relay.query(filter, EARLIEST_EVENT_TIMEOUT).await?;
+        for event in &events {
+            if event.pubkey != pubkey
+                || event.created_at > until
+                || !event
+                    .verified_id()
+                    .is_some_and(|id| event.verifies_signature(&id))
+            {
+                return Err(AppError::Relay(
+                    "invalid event in quest eligibility response".into(),
+                ));
+            }
+        }
         Ok(!events.is_empty())
     }
 }

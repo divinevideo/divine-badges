@@ -256,10 +256,14 @@ mod wasm_client {
             return Ok(SubscriptionMessage::Other);
         }
         Ok(match items.first().and_then(|value| value.as_str()) {
-            Some("EVENT") => match items.get(2).cloned().map(serde_json::from_value) {
-                Some(Ok(event)) => SubscriptionMessage::Event(Box::new(event)),
-                _ => SubscriptionMessage::Other,
-            },
+            Some("EVENT") => {
+                let value = items
+                    .get(2)
+                    .ok_or_else(|| AppError::Relay("missing relay event".into()))?;
+                let event = serde_json::from_value(value.clone())
+                    .map_err(|_| AppError::Relay("invalid relay event".into()))?;
+                SubscriptionMessage::Event(Box::new(event))
+            }
             Some("EOSE") => SubscriptionMessage::Eose,
             Some("CLOSED") => SubscriptionMessage::Closed(
                 items
