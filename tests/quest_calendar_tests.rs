@@ -1,5 +1,5 @@
 use chrono::{NaiveDate, TimeZone, Utc};
-use divine_badges::quests::calendar::{is_on_time, is_open, join, parse_tz, today};
+use divine_badges::quests::calendar::{is_open, join, on_time_until, parse_tz, today};
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -91,10 +91,22 @@ fn unknown_tz_is_rejected() {
 }
 
 #[test]
-fn days_open_up_to_today_and_on_time_only_on_their_own_day() {
+fn days_open_up_to_today() {
     assert!(is_open(3, 3));
     assert!(is_open(1, 3));
     assert!(!is_open(4, 3));
-    assert!(is_on_time(3, 3));
-    assert!(!is_on_time(3, 4));
+}
+
+#[test]
+fn on_time_window_ends_at_the_next_local_midnight() {
+    let new_york = parse_tz("America/New_York").unwrap();
+    let london = parse_tz("Europe/London").unwrap();
+    assert_eq!(
+        on_time_until(date(2026, 11, 20), 1, new_york),
+        Utc.with_ymd_and_hms(2026, 11, 21, 5, 0, 0).unwrap()
+    );
+    assert_eq!(
+        on_time_until(date(2026, 11, 20), 7, london),
+        Utc.with_ymd_and_hms(2026, 11, 27, 0, 0, 0).unwrap()
+    );
 }

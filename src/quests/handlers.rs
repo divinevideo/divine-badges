@@ -6,9 +6,11 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::ports::{AccountProtection, EarliestEventLookup, QuestRepository};
-use crate::quests::calendar::{is_on_time, is_open, parse_tz, today};
+use chrono_tz::Tz;
+
+use crate::quests::calendar::{is_open, on_time_until, parse_tz, today};
 use crate::quests::enrollment::{enroll_or_load, schedule_variant};
-use crate::quests::model::{Cohort, Completion, Confirmation, QuestAccount};
+use crate::quests::model::{Cohort, Completion, Confirmation, DayUnlock, QuestAccount};
 use crate::quests::progress::{assigned_entry, build_progress, is_finished, QUEST_DAYS};
 
 pub struct QuestDeps<'a> {
@@ -99,13 +101,7 @@ pub async fn get_progress(
             now,
         ));
     }
-    let current = today(now, zone, account.join_date, account.max_day);
-    if current != account.max_day || zone.name() != account.tz {
-        deps.repo
-            .update_tz_and_max_day(pubkey, zone.name(), current)
-            .await
-            .map_err(|_| QuestError::Unavailable)?;
-    }
+    let (current, _) = advance(deps, &account, zone, now).await?;
     respond(deps, &account, current, now).await
 }
 
@@ -123,7 +119,7 @@ pub async fn post_report(
     }
     let account = load_quest_account(deps, pubkey).await?;
     let zone = parse_tz(&account.tz).map_err(|_| QuestError::Unavailable)?;
-    let current = today(now, zone, account.join_date, account.max_day);
+    let (current, unlocks) = advance(deps, &account, zone, now).await?;
     let completions = deps
         .repo
         .load_completions(pubkey)
@@ -157,7 +153,10 @@ pub async fn post_report(
         day: report.day,
         quest_id: report.quest_id,
         source: Confirmation::App,
-        on_time: is_on_time(report.day, current),
+        on_time: unlocks
+            .iter()
+            .find(|unlock| unlock.day == report.day)
+            .is_some_and(|unlock| now < unlock.on_time_until),
         completed_at: now,
     };
     deps.repo
@@ -190,6 +189,44 @@ pub async fn put_featuring(
         .set_featuring(pubkey, choice.opt_in)
         .await
         .map_err(|_| QuestError::Unavailable)
+}
+
+/// Bring the account up to `now` in `zone`: raise and save its day, save the
+/// zone, and record the on-time cutoff of each day that has just unlocked.
+/// Days already recorded keep the cutoff of the zone that unlocked them.
+async fn advance(
+    deps: &QuestDeps<'_>,
+    account: &QuestAccount,
+    zone: Tz,
+    now: DateTime<Utc>,
+) -> Result<(u8, Vec<DayUnlock>), QuestError> {
+    let current = today(now, zone, account.join_date, account.max_day);
+    if current != account.max_day || zone.name() != account.tz {
+        deps.repo
+            .update_tz_and_max_day(&account.pubkey, zone.name(), current)
+            .await
+            .map_err(|_| QuestError::Unavailable)?;
+    }
+    let mut unlocks = deps
+        .repo
+        .load_unlocks(&account.pubkey)
+        .await
+        .map_err(|_| QuestError::Unavailable)?;
+    let new: Vec<DayUnlock> = (1..=current.min(QUEST_DAYS))
+        .filter(|day| !unlocks.iter().any(|unlock| unlock.day == *day))
+        .map(|day| DayUnlock {
+            day,
+            on_time_until: on_time_until(account.join_date, day, zone),
+        })
+        .collect();
+    if !new.is_empty() {
+        deps.repo
+            .record_unlocks(&account.pubkey, &new)
+            .await
+            .map_err(|_| QuestError::Unavailable)?;
+        unlocks.extend(new);
+    }
+    Ok((current, unlocks))
 }
 
 /// An enrolled account in the quest cohort. Holdout, not-eligible and

@@ -5,7 +5,8 @@ use divine_badges::quests::model::{Cohort, Completion, Confirmation, QuestAccoun
 use divine_badges::quests::repository::{
     account_insert_bindings, completion_insert_bindings, insert_account_if_absent_sql,
     insert_completion_if_absent_sql, load_account_sql, load_completions_sql, load_schedule_sql,
-    set_featuring_sql, update_tz_and_max_day_sql, QuestSqlValue,
+    load_unlocks_sql, record_unlock_sql, set_featuring_sql, update_tz_and_max_day_sql,
+    QuestSqlValue,
 };
 
 const MIGRATION: &str = include_str!("../migrations/0009_quests.sql");
@@ -150,4 +151,12 @@ fn model_enums_round_trip_their_stored_names() {
         assert_eq!(Variant::parse(name), Some(variant));
     }
     assert_eq!(Cohort::parse("other"), None);
+}
+
+#[test]
+fn unlock_cutoffs_are_written_once_per_day() {
+    assert!(record_unlock_sql().starts_with("INSERT INTO quest_day_unlocks"));
+    assert!(record_unlock_sql().ends_with("ON CONFLICT(pubkey, day) DO NOTHING"));
+    assert!(load_unlocks_sql().contains("FROM quest_day_unlocks WHERE pubkey = ?1"));
+    assert!(MIGRATION.contains("CREATE TABLE quest_day_unlocks"));
 }

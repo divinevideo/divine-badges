@@ -39,8 +39,10 @@ pub fn is_open(day: u8, today: u8) -> bool {
     day <= today
 }
 
-pub fn is_on_time(day: u8, today_at_completion: u8) -> bool {
-    day == today_at_completion
+/// When `day`'s on-time window closes if it unlocks in `tz`: the start of the
+/// local date after it.
+pub fn on_time_until(join_date: NaiveDate, day: u8, tz: Tz) -> DateTime<Utc> {
+    start_of_local_day(join_date + Duration::days(i64::from(day)), tz)
 }
 
 /// Local midnight, or the earliest valid instant after it when a DST jump

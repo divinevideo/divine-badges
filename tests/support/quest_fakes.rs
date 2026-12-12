@@ -8,13 +8,14 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use divine_badges::error::AppError;
 use divine_badges::ports::{AccountProtection, EarliestEventLookup, Protection, QuestRepository};
-use divine_badges::quests::model::{Completion, QuestAccount, ScheduleEntry};
+use divine_badges::quests::model::{Completion, DayUnlock, QuestAccount, ScheduleEntry};
 
 #[derive(Default)]
 pub struct FakeQuestRepo {
     pub accounts: RefCell<HashMap<String, QuestAccount>>,
     pub schedule: RefCell<Vec<ScheduleEntry>>,
     pub completions: RefCell<HashMap<String, Vec<Completion>>>,
+    pub unlocks: RefCell<HashMap<String, Vec<DayUnlock>>>,
     /// Inserted just before the next insert, as if another request won the race.
     pub race_winner: RefCell<Option<QuestAccount>>,
 }
@@ -86,6 +87,26 @@ impl QuestRepository for FakeQuestRepo {
         }
         rows.push(completion.clone());
         Ok(true)
+    }
+
+    async fn record_unlocks(&self, pubkey: &str, unlocks: &[DayUnlock]) -> Result<(), AppError> {
+        let mut all = self.unlocks.borrow_mut();
+        let rows = all.entry(pubkey.to_string()).or_default();
+        for unlock in unlocks {
+            if !rows.iter().any(|row| row.day == unlock.day) {
+                rows.push(*unlock);
+            }
+        }
+        Ok(())
+    }
+
+    async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError> {
+        Ok(self
+            .unlocks
+            .borrow()
+            .get(pubkey)
+            .cloned()
+            .unwrap_or_default())
     }
 }
 

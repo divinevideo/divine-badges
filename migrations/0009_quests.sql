@@ -1,7 +1,8 @@
 -- 30 Days of Divine quest service (divinevideo/divine-badges#37).
--- Retention: all three tables are unbounded on purpose. quest_accounts holds
+-- Retention: all four tables are unbounded on purpose. quest_accounts holds
 -- one row per new joiner who opens the quest, quest_completions at most 30
--- per account, and quest_schedule is a fixed seed.
+-- per account, quest_day_unlocks at most 30 per account, and quest_schedule
+-- is a fixed seed.
 
 CREATE TABLE quest_accounts (
   pubkey TEXT PRIMARY KEY,
@@ -34,6 +35,15 @@ CREATE TABLE quest_completions (
   source TEXT NOT NULL CHECK (source IN ('public', 'app', 'referral')),
   on_time INTEGER NOT NULL,
   completed_at TEXT NOT NULL,
+  PRIMARY KEY (pubkey, day)
+);
+
+-- When each day's on-time window closes: the local midnight after the day
+-- unlocked, in the zone that unlocked it. Written once when the day unlocks.
+CREATE TABLE quest_day_unlocks (
+  pubkey TEXT NOT NULL,
+  day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 30),
+  on_time_until TEXT NOT NULL,
   PRIMARY KEY (pubkey, day)
 );
 

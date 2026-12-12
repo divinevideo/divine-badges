@@ -40,6 +40,14 @@ pub fn insert_completion_if_absent_sql() -> &'static str {
     "INSERT INTO quest_completions (pubkey, day, quest_id, source, on_time, completed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(pubkey, day) DO NOTHING"
 }
 
+pub fn record_unlock_sql() -> &'static str {
+    "INSERT INTO quest_day_unlocks (pubkey, day, on_time_until) VALUES (?1, ?2, ?3) ON CONFLICT(pubkey, day) DO NOTHING"
+}
+
+pub fn load_unlocks_sql() -> &'static str {
+    "SELECT day, on_time_until FROM quest_day_unlocks WHERE pubkey = ?1 ORDER BY day"
+}
+
 pub fn account_insert_bindings(account: &QuestAccount, now: &str) -> Vec<QuestSqlValue> {
     vec![
         text(&account.pubkey),
@@ -82,7 +90,7 @@ mod d1 {
     use super::*;
     use crate::error::AppError;
     use crate::ports::QuestRepository;
-    use crate::quests::model::{Cohort, Confirmation, ScheduleEntry, Variant};
+    use crate::quests::model::{Cohort, Confirmation, DayUnlock, ScheduleEntry, Variant};
 
     pub struct D1QuestRepository {
         db: D1Database,
@@ -132,6 +140,12 @@ mod d1 {
         confirmation: String,
         target: Option<i64>,
         params_json: String,
+    }
+
+    #[derive(Deserialize)]
+    struct StoredUnlock {
+        day: i64,
+        on_time_until: DateTime<Utc>,
     }
 
     #[derive(Deserialize)]
@@ -240,6 +254,50 @@ mod d1 {
                 &as_js(completion_insert_bindings(pubkey, completion)),
             )
             .await
+        }
+
+        async fn record_unlocks(
+            &self,
+            pubkey: &str,
+            unlocks: &[DayUnlock],
+        ) -> Result<(), AppError> {
+            for unlock in unlocks {
+                self.run(
+                    record_unlock_sql(),
+                    &[
+                        JsValue::from_str(pubkey),
+                        JsValue::from_f64(f64::from(unlock.day)),
+                        JsValue::from_str(&format_timestamp(unlock.on_time_until)),
+                    ],
+                )
+                .await?;
+            }
+            Ok(())
+        }
+
+        async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError> {
+            let rows: Vec<StoredUnlock> = self
+                .db
+                .prepare(load_unlocks_sql())
+                .bind(&[JsValue::from_str(pubkey)])
+                .map_err(repository_error)?
+                .all()
+                .await
+                .map_err(repository_error)?
+                .results()
+                .map_err(repository_error)?;
+            rows.into_iter().map(TryInto::try_into).collect()
+        }
+    }
+
+    impl TryFrom<StoredUnlock> for DayUnlock {
+        type Error = AppError;
+
+        fn try_from(value: StoredUnlock) -> Result<Self, AppError> {
+            Ok(Self {
+                day: u8::try_from(value.day).map_err(|_| corrupt("day", &value.day.to_string()))?,
+                on_time_until: value.on_time_until,
+            })
         }
     }
 

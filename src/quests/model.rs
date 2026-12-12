@@ -60,6 +60,13 @@ pub struct Completion {
     pub completed_at: DateTime<Utc>,
 }
 
+/// When a day's on-time window closes, fixed when the day unlocks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayUnlock {
+    pub day: u8,
+    pub on_time_until: DateTime<Utc>,
+}
+
 /// ISO-8601 UTC with a `Z` suffix and no fractional seconds.
 pub fn format_timestamp(value: DateTime<Utc>) -> String {
     value.format("%Y-%m-%dT%H:%M:%SZ").to_string()

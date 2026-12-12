@@ -6,7 +6,7 @@ use crate::engagement::AutomatedCampaign;
 use crate::error::AppError;
 use crate::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim, DivinerCandidate};
 use crate::nostr::{DefinitionPublishResult, SignedNostrEvent};
-use crate::quests::model::{Completion, QuestAccount, ScheduleEntry};
+use crate::quests::model::{Completion, DayUnlock, QuestAccount, ScheduleEntry};
 
 #[async_trait(?Send)]
 pub trait AwardRepository {
@@ -207,6 +207,9 @@ pub trait QuestRepository {
         pubkey: &str,
         completion: &Completion,
     ) -> Result<bool, AppError>;
+    /// Record each day's on-time cutoff; a day already recorded keeps its own.
+    async fn record_unlocks(&self, pubkey: &str, unlocks: &[DayUnlock]) -> Result<(), AppError>;
+    async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError>;
 }
 
 /// Whether the relay holds an event by an account from before a cutoff.

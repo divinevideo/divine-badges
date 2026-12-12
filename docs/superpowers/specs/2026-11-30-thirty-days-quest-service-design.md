@@ -58,7 +58,7 @@ Each of these is my call, and the reasons follow. Liz confirmed the first two on
 4. **Days.** The join date is the local calendar date at enrollment in the enrollment `tz`.
    - `today = local_date_now(current tz) − join_date + 1`. It is stored as a running maximum so a day never re-locks, and capped at 45.
    - `deadline` is the start of local day 46 in the enrollment `tz`. It is computed once and never moves.
-   - A completion is on time when `today` at completion equals the quest's day.
+   - A completion is on time when it is before the local midnight after its day unlocked, in the zone that unlocked it, as the contract requires. Each day's cutoff is stored in `quest_day_unlocks` when it unlocks and never moves.
 5. **Schedule.** The schedule lives in D1: `quest_schedule(day, variant, quest_id, confirmation, target, params_json)`, with variant `standard` or `protected`.
    - The migration seeds the draft list from divine-mobile#11626. That list isn't signed off yet; changing it later is an SQL update.
    - A row only for `standard` is used by both variants.
@@ -77,8 +77,9 @@ The new migration is `0009_quests.sql`:
 - `quest_accounts`: `pubkey` (primary key), `cohort` (`quest`, `holdout` or `not_eligible`), `tz`, `enroll_tz`, `join_date`, `joined_at`, `deadline`, `max_day`, `featuring_opt_in`, `created_at` and `updated_at`.
 - `quest_schedule`: as described in decision 5.
 - `quest_completions`: `pubkey`, `day`, `quest_id`, `source` (`app`, `public` or `referral`), `on_time`, `completed_at`. The primary key is `(pubkey, day)`, so a completion is written once.
+- `quest_day_unlocks`: `pubkey`, `day`, `on_time_until`. Written once per day when it unlocks.
 
-Retention: all three tables are unbounded on purpose. Each holds at most one row per account (31 for completions), and only new joiners enroll.
+Retention: all four tables are unbounded on purpose. Each holds at most one row per account, or 30 for completions and unlocks, and only new joiners enroll.
 
 **Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0009` before the merge that ships it.
 

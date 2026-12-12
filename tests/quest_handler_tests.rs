@@ -427,3 +427,59 @@ fn errors_map_to_contract_status_and_code() {
         assert_eq!((error.status(), error.code()), (status, code));
     }
 }
+
+#[test]
+fn on_time_cutoff_stays_in_the_zone_that_unlocked_the_day() {
+    // Day 7 unlocks in New York; its cutoff is NY midnight, 2026-11-27T05:00Z.
+    // At 01:00 London (20:00 NY) the app switches to London, where it is day 8.
+    let world = World::new();
+    world.progress(joined());
+    world.progress(day_at(7));
+    let london_day_8 = Utc.with_ymd_and_hms(2026, 11, 27, 1, 0, 0).unwrap();
+    block_on(get_progress(
+        &world.deps(),
+        &world.pubkey,
+        "Europe/London",
+        london_day_8,
+    ))
+    .unwrap();
+    let progress = world
+        .report(
+            r#"{"questId":"invite_friend","day":7}"#,
+            london_day_8 + Duration::minutes(30),
+        )
+        .unwrap();
+    assert_eq!(day(&progress, 7)["onTime"], true);
+}
+
+#[test]
+fn moving_west_does_not_extend_the_cutoff() {
+    let world = World::new();
+    world.progress(joined());
+    world.progress(day_at(7));
+    // Still day 7 in both zones when the app switches to Los Angeles.
+    let la_day_7 = Utc.with_ymd_and_hms(2026, 11, 26, 20, 0, 0).unwrap();
+    block_on(get_progress(
+        &world.deps(),
+        &world.pubkey,
+        "America/Los_Angeles",
+        la_day_7,
+    ))
+    .unwrap();
+    // 22:00 LA is 01:00 NY: day 7's NY cutoff (05:00Z) has passed.
+    let after_ny_midnight = Utc.with_ymd_and_hms(2026, 11, 27, 6, 0, 0).unwrap();
+    let progress = world
+        .report(r#"{"questId":"invite_friend","day":7}"#, after_ny_midnight)
+        .unwrap();
+    assert_eq!(day(&progress, 7)["onTime"], false);
+}
+
+#[test]
+fn report_persists_a_raised_max_day() {
+    let world = World::new();
+    world.progress(joined());
+    world
+        .report(r#"{"questId":"invite_friend","day":7}"#, day_at(9))
+        .unwrap();
+    assert_eq!(world.repo.accounts.borrow()[&world.pubkey].max_day, 9);
+}
