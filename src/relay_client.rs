@@ -43,12 +43,121 @@ mod wasm_client {
         }
 
         async fn publish_signed_event(&self, event: SignedNostrEvent) -> Result<String, AppError> {
-            let socket = WebSocket::new(&self.relay_url)
-                .map_err(|error| AppError::Relay(js_error(&error)))?;
+            let mut connection = RelayConnection::open(&self.relay_url).await?;
+            connection.send(&serde_json::json!(["EVENT", event]))?;
+
+            while let Some(message) = connection.messages.next().await {
+                if let Some(challenge) = auth_challenge(&message)? {
+                    self.authenticate(&connection, &challenge)?;
+                    continue;
+                }
+
+                if message.starts_with("__CLOSE__") {
+                    return Err(AppError::Relay(format!(
+                        "relay closed before acknowledging event: {message}"
+                    )));
+                }
+
+                if let Some(ok) = ok_response(&message, &event.id)? {
+                    return if ok.0 {
+                        Ok(event.id)
+                    } else {
+                        Err(AppError::Relay(ok.1))
+                    };
+                }
+            }
+
+            Err(AppError::Relay("relay stream ended without OK".into()))
+        }
+
+        /// Run one REQ and collect its events until EOSE, CLOSED or `timeout`.
+        ///
+        /// Answers AUTH with the issuer key and re-sends the REQ once if the
+        /// relay closed it for missing auth.
+        pub async fn query(
+            &self,
+            filter: serde_json::Value,
+            timeout: std::time::Duration,
+        ) -> Result<Vec<SignedNostrEvent>, AppError> {
+            let collect = async {
+                let mut connection = RelayConnection::open(&self.relay_url).await?;
+                let request = serde_json::json!(["REQ", QUERY_SUBSCRIPTION_ID, filter]);
+                connection.send(&request)?;
+                let mut events = Vec::new();
+                let mut resent_after_auth = false;
+                while let Some(message) = connection.messages.next().await {
+                    if let Some(challenge) = auth_challenge(&message)? {
+                        self.authenticate(&connection, &challenge)?;
+                        continue;
+                    }
+                    if message.starts_with("__CLOSE__") {
+                        return Err(AppError::Relay(format!(
+                            "relay closed during query: {message}"
+                        )));
+                    }
+                    match subscription_message(&message)? {
+                        SubscriptionMessage::Event(event) => events.push(*event),
+                        SubscriptionMessage::Eose => {
+                            connection
+                                .send(&serde_json::json!(["CLOSE", QUERY_SUBSCRIPTION_ID]))?;
+                            return Ok(events);
+                        }
+                        SubscriptionMessage::Closed(reason)
+                            if reason.starts_with("auth-required") && !resent_after_auth =>
+                        {
+                            resent_after_auth = true;
+                            connection.send(&request)?;
+                        }
+                        SubscriptionMessage::Closed(reason) => {
+                            return Err(AppError::Relay(format!("relay closed query: {reason}")));
+                        }
+                        SubscriptionMessage::Other => {}
+                    }
+                }
+                Err(AppError::Relay("relay stream ended without EOSE".into()))
+            };
+            let deadline = worker::Delay::from(timeout);
+            futures::pin_mut!(collect);
+            match futures::future::select(collect, deadline).await {
+                futures::future::Either::Left((result, _)) => result,
+                futures::future::Either::Right(_) => Err(AppError::Relay(format!(
+                    "relay query timed out after {timeout:?}"
+                ))),
+            }
+        }
+
+        fn authenticate(
+            &self,
+            connection: &RelayConnection,
+            challenge: &str,
+        ) -> Result<(), AppError> {
+            let auth = build_auth_event(challenge, &self.relay_url);
+            let signed = self.signer.sign(&auth).map_err(AppError::Relay)?;
+            connection.send(&serde_json::json!(["AUTH", signed]))
+        }
+    }
+
+    const QUERY_SUBSCRIPTION_ID: &str = "divine-badges-query";
+
+    /// An open WebSocket and its message stream. The callbacks live as long
+    /// as the connection, and the socket closes when it is dropped.
+    struct RelayConnection {
+        socket: WebSocket,
+        messages: mpsc::UnboundedReceiver<String>,
+        _onopen: Closure<dyn FnMut(Event)>,
+        _onerror: Closure<dyn FnMut(ErrorEvent)>,
+        _onmessage: Closure<dyn FnMut(MessageEvent)>,
+        _onclose: Closure<dyn FnMut(CloseEvent)>,
+    }
+
+    impl RelayConnection {
+        async fn open(relay_url: &str) -> Result<Self, AppError> {
+            let socket =
+                WebSocket::new(relay_url).map_err(|error| AppError::Relay(js_error(&error)))?;
 
             let (open_tx, open_rx) = oneshot::channel::<Result<(), String>>();
             let open_tx = Rc::new(RefCell::new(Some(open_tx)));
-            let (message_tx, mut message_rx) = mpsc::unbounded::<String>();
+            let (message_tx, messages) = mpsc::unbounded::<String>();
 
             let onopen = {
                 let open_tx = Rc::clone(&open_tx);
@@ -98,37 +207,66 @@ mod wasm_client {
                 Err(_) => return Err(AppError::Relay("relay open channel dropped".into())),
             }
 
-            socket
-                .send_with_str(&serde_json::json!(["EVENT", event]).to_string())
-                .map_err(|error| AppError::Relay(js_error(&error)))?;
-
-            while let Some(message) = message_rx.next().await {
-                if let Some(challenge) = auth_challenge(&message)? {
-                    let auth = build_auth_event(&challenge, &self.relay_url);
-                    let signed = self.signer.sign(&auth).map_err(AppError::Relay)?;
-                    socket
-                        .send_with_str(&serde_json::json!(["AUTH", signed]).to_string())
-                        .map_err(|error| AppError::Relay(js_error(&error)))?;
-                    continue;
-                }
-
-                if message.starts_with("__CLOSE__") {
-                    return Err(AppError::Relay(format!(
-                        "relay closed before acknowledging event: {message}"
-                    )));
-                }
-
-                if let Some(ok) = ok_response(&message, &event.id)? {
-                    return if ok.0 {
-                        Ok(event.id)
-                    } else {
-                        Err(AppError::Relay(ok.1))
-                    };
-                }
-            }
-
-            Err(AppError::Relay("relay stream ended without OK".into()))
+            Ok(Self {
+                socket,
+                messages,
+                _onopen: onopen,
+                _onerror: onerror,
+                _onmessage: onmessage,
+                _onclose: onclose,
+            })
         }
+
+        fn send(&self, message: &serde_json::Value) -> Result<(), AppError> {
+            self.socket
+                .send_with_str(&message.to_string())
+                .map_err(|error| AppError::Relay(js_error(&error)))
+        }
+    }
+
+    impl Drop for RelayConnection {
+        fn drop(&mut self) {
+            // Detach the callbacks first: they are freed with this struct, and
+            // the close event arrives after that.
+            self.socket.set_onopen(None);
+            self.socket.set_onerror(None);
+            self.socket.set_onmessage(None);
+            self.socket.set_onclose(None);
+            let _ = self.socket.close();
+        }
+    }
+
+    enum SubscriptionMessage {
+        Event(Box<SignedNostrEvent>),
+        Eose,
+        Closed(String),
+        Other,
+    }
+
+    fn subscription_message(message: &str) -> Result<SubscriptionMessage, AppError> {
+        let parsed: serde_json::Value =
+            serde_json::from_str(message).map_err(|err| AppError::Relay(err.to_string()))?;
+        let Some(items) = parsed.as_array() else {
+            return Ok(SubscriptionMessage::Other);
+        };
+        if items.get(1).and_then(|value| value.as_str()) != Some(QUERY_SUBSCRIPTION_ID) {
+            return Ok(SubscriptionMessage::Other);
+        }
+        Ok(match items.first().and_then(|value| value.as_str()) {
+            Some("EVENT") => match items.get(2).cloned().map(serde_json::from_value) {
+                Some(Ok(event)) => SubscriptionMessage::Event(Box::new(event)),
+                _ => SubscriptionMessage::Other,
+            },
+            Some("EOSE") => SubscriptionMessage::Eose,
+            Some("CLOSED") => SubscriptionMessage::Closed(
+                items
+                    .get(2)
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            ),
+            _ => SubscriptionMessage::Other,
+        })
     }
 
     #[async_trait(?Send)]

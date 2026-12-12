@@ -56,3 +56,113 @@ fn accepted_divine_nip05_links_have_the_exact_validated_divine_host() {
     assert_eq!(parsed.query(), None);
     assert_eq!(parsed.fragment(), None);
 }
+
+mod quest_config {
+    use divine_badges::config::QuestConfig;
+
+    #[test]
+    fn quests_disabled_by_default() {
+        let config = QuestConfig::parse(None, None).unwrap();
+        assert!(!config.enabled);
+        assert_eq!(config.holdout_percent, 10);
+        for value in ["false", "", "yes", "TRUE "] {
+            assert!(
+                !QuestConfig::parse(Some(value), None).unwrap().enabled,
+                "{value:?}"
+            );
+        }
+        assert!(QuestConfig::parse(Some("true"), None).unwrap().enabled);
+    }
+
+    #[test]
+    fn holdout_percent_parses_and_rejects_over_100() {
+        assert_eq!(
+            QuestConfig::parse(None, Some("25"))
+                .unwrap()
+                .holdout_percent,
+            25
+        );
+        assert_eq!(
+            QuestConfig::parse(None, Some("0")).unwrap().holdout_percent,
+            0
+        );
+        assert_eq!(
+            QuestConfig::parse(None, Some("100"))
+                .unwrap()
+                .holdout_percent,
+            100
+        );
+        assert!(QuestConfig::parse(None, Some("101")).is_err());
+        assert!(QuestConfig::parse(None, Some("ten")).is_err());
+        assert!(QuestConfig::parse(None, Some("-1")).is_err());
+    }
+}
+
+mod quest_routes {
+    use divine_badges::quests::routes::{classify_quest_route, error_body, QuestRoute};
+
+    #[test]
+    fn quest_paths_route_by_method() {
+        let cases = [
+            (
+                "/v1/quests/thirty-days/progress",
+                "GET",
+                Some(QuestRoute::Progress),
+            ),
+            (
+                "/v1/quests/thirty-days/reports",
+                "POST",
+                Some(QuestRoute::Reports),
+            ),
+            (
+                "/v1/quests/thirty-days/featuring",
+                "PUT",
+                Some(QuestRoute::Featuring),
+            ),
+            (
+                "/v1/quests/thirty-days/progress",
+                "POST",
+                Some(QuestRoute::MethodNotAllowed),
+            ),
+            (
+                "/v1/quests/thirty-days/reports",
+                "GET",
+                Some(QuestRoute::MethodNotAllowed),
+            ),
+            (
+                "/v1/quests/thirty-days/featuring",
+                "DELETE",
+                Some(QuestRoute::MethodNotAllowed),
+            ),
+            (
+                "/v1/quests/thirty-days/referral",
+                "POST",
+                Some(QuestRoute::NotFound),
+            ),
+            (
+                "/v1/quests/thirty-days/progress/extra",
+                "GET",
+                Some(QuestRoute::NotFound),
+            ),
+            ("/v1/quests/other", "GET", Some(QuestRoute::NotFound)),
+            ("/v1/quests", "GET", Some(QuestRoute::NotFound)),
+            ("/healthz", "GET", None),
+            ("/v1/questsx", "GET", None),
+        ];
+        for (path, method, expected) in cases {
+            assert_eq!(
+                classify_quest_route(path, method),
+                expected,
+                "{method} {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn error_body_matches_the_contract_shape() {
+        assert_eq!(
+            error_body("quest_locked", "Day 12 unlocks tomorrow"),
+            serde_json::json!({"error": {"code": "quest_locked", "message": "Day 12 unlocks tomorrow"}})
+        );
+    }
+}
