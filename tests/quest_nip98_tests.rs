@@ -181,3 +181,41 @@ fn rejects_payload_hash_mismatch() {
     );
     assert_eq!(result, Err(Nip98Error::PayloadMismatch));
 }
+
+#[test]
+fn rejects_non_canonical_hex_case() {
+    // A correctly signed event whose pubkey is written in uppercase would
+    // otherwise read as a different account.
+    let signer = signer();
+    let created_at = Utc::now().timestamp();
+    let pubkey = signer.public_key().to_uppercase();
+    let tags = tags(URL, "GET", None);
+    let serialized =
+        serde_json::to_string(&serde_json::json!([0, pubkey, created_at, 27235, tags, ""]))
+            .unwrap();
+    let id = Sha256::digest(serialized.as_bytes());
+    let nsec = bech32::encode::<Bech32>(Hrp::parse("nsec").unwrap(), &[7u8; 32]).unwrap();
+    let (_, key_bytes) = bech32::decode(&nsec).unwrap();
+    use k256::schnorr::signature::hazmat::PrehashSigner;
+    let key = k256::schnorr::SigningKey::from_bytes(&key_bytes).unwrap();
+    let sig: k256::schnorr::Signature = key.sign_prehash(id.as_slice()).unwrap();
+    let event = SignedNostrEvent {
+        id: hex::encode(id),
+        pubkey,
+        created_at,
+        kind: 27235,
+        content: String::new(),
+        tags,
+        sig: hex::encode(sig.to_bytes()),
+    };
+    let result = verify_nip98(Some(&header(&event)), "GET", URL, b"", at(&event, 0));
+    assert_eq!(result, Err(Nip98Error::Malformed));
+}
+
+#[test]
+fn rejects_url_with_different_host() {
+    let event = sign(27235, tags(URL, "GET", None));
+    let other = URL.replace("badges.divine.video", "badges.divine.video.evil.example");
+    let result = verify_nip98(Some(&header(&event)), "GET", &other, b"", at(&event, 0));
+    assert_eq!(result, Err(Nip98Error::UrlMismatch));
+}

@@ -49,6 +49,13 @@ pub fn verify_nip98(
     now: DateTime<Utc>,
 ) -> Result<String, Nip98Error> {
     let event = decode(header.ok_or(Nip98Error::MissingHeader)?)?;
+    // The pubkey is the account id, so only one spelling of a key is accepted.
+    if !is_lower_hex(&event.pubkey, 64)
+        || !is_lower_hex(&event.id, 64)
+        || !is_lower_hex(&event.sig, 128)
+    {
+        return Err(Nip98Error::Malformed);
+    }
     if event.kind != HTTP_AUTH_KIND {
         return Err(Nip98Error::WrongKind);
     }
@@ -104,6 +111,13 @@ fn verify_signature(event: &SignedNostrEvent, id: &[u8; 32]) -> Result<(), Nip98
     let sig = Signature::try_from(sig.as_slice()).map_err(|_| Nip98Error::BadSignature)?;
     key.verify_prehash(id, &sig)
         .map_err(|_| Nip98Error::BadSignature)
+}
+
+fn is_lower_hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn tag<'a>(event: &'a SignedNostrEvent, name: &str) -> Option<&'a str> {
