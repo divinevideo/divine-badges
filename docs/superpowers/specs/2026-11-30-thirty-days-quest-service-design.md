@@ -44,7 +44,7 @@ After slice 1, public quests show as `open` but never become `done`, and `awards
 
 ## Decisions
 
-Each of these is my call, and the reasons follow. The first two need Liz to confirm.
+Each of these is my call, and the reasons follow. Liz confirmed the first two on 2026-12-12.
 
 1. **Who is new.** An account enrolls on its first `GET /progress`. It is eligible only if the relay holds no event by it older than 48 hours. An older account gets `not_eligible`, and that result is stored.
    - *Why:* nothing in Divine records an account's creation time for every kind of account. A user who brings their own key has no Keycast row. "No events older than 48 hours" approximates "new" using data every account has.
@@ -52,7 +52,7 @@ Each of these is my call, and the reasons follow. The first two need Liz to conf
 2. **Protected accounts.** These get the alternative quests. A port, `AccountProtection`, answers `Protected`, `NotProtected` or `Unknown`:
    - Until Keycast ships a scoped read endpoint (see #37), the only adapter is a stub that answers `Unknown`.
    - A lookup error is treated as `Protected`, i.e. fail closed.
-   - `Unknown` (no Keycast row, or no adapter configured) is treated as `NotProtected`. That matches how the app gates DMs today, but it is a product decision. **Liz to confirm.**
+   - `Unknown` (no Keycast row, or no adapter configured) is treated as `NotProtected`. That matches how the app gates DMs today. Liz confirmed this product decision.
    - Protection is re-checked on every progress call. A day already completed keeps the quest id it was completed under.
 3. **Holdout.** An account is in the holdout when `sha256("quest-holdout:" + pubkey)` read as a number is below `QUEST_HOLDOUT_PERCENT` percent (default 10). The result is stored at enrollment, so it never changes.
 4. **Days.** The join date is the local calendar date at enrollment in the enrollment `tz`.
