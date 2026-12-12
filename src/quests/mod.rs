@@ -2,4 +2,5 @@
 
 pub mod calendar;
 pub mod model;
+pub mod nip98;
 pub mod repository;
