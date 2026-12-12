@@ -483,3 +483,26 @@ fn report_persists_a_raised_max_day() {
         .unwrap();
     assert_eq!(world.repo.accounts.borrow()[&world.pubkey].max_day, 9);
 }
+
+#[test]
+fn switching_zones_preserves_an_unlock_since_the_last_request() {
+    let world = World::new();
+    world.progress(joined());
+    // New York already reached day 7, but Los Angeles is still on day 6.
+    let after_ny_midnight = Utc.with_ymd_and_hms(2026, 11, 26, 6, 0, 0).unwrap();
+    let progress = block_on(get_progress(
+        &world.deps(),
+        &world.pubkey,
+        "America/Los_Angeles",
+        after_ny_midnight,
+    ))
+    .unwrap();
+    assert_eq!(progress["today"], 7);
+    assert_eq!(day(&progress, 7)["state"], "open");
+
+    let before_la_midnight = Utc.with_ymd_and_hms(2026, 11, 27, 6, 0, 0).unwrap();
+    let progress = world
+        .report(r#"{"questId":"invite_friend","day":7}"#, before_la_midnight)
+        .unwrap();
+    assert_eq!(day(&progress, 7)["onTime"], false);
+}

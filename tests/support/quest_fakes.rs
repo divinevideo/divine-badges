@@ -42,17 +42,30 @@ impl QuestRepository for FakeQuestRepo {
             .clone())
     }
 
-    async fn update_tz_and_max_day(
+    async fn save_calendar(
         &self,
-        pubkey: &str,
+        account: &QuestAccount,
         tz: &str,
         max_day: u8,
-    ) -> Result<(), AppError> {
-        if let Some(account) = self.accounts.borrow_mut().get_mut(pubkey) {
-            account.tz = tz.to_string();
-            account.max_day = account.max_day.max(max_day);
+        unlocks: &[DayUnlock],
+    ) -> Result<bool, AppError> {
+        let mut accounts = self.accounts.borrow_mut();
+        let Some(stored) = accounts.get_mut(&account.pubkey) else {
+            return Ok(false);
+        };
+        if (stored.tz.as_str(), stored.max_day) != (account.tz.as_str(), account.max_day) {
+            return Ok(false);
         }
-        Ok(())
+        let mut all = self.unlocks.borrow_mut();
+        let rows = all.entry(account.pubkey.clone()).or_default();
+        for unlock in unlocks {
+            if !rows.iter().any(|row| row.day == unlock.day) {
+                rows.push(*unlock);
+            }
+        }
+        stored.tz = tz.to_string();
+        stored.max_day = stored.max_day.max(max_day);
+        Ok(true)
     }
 
     async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError> {
@@ -87,17 +100,6 @@ impl QuestRepository for FakeQuestRepo {
         }
         rows.push(completion.clone());
         Ok(true)
-    }
-
-    async fn record_unlocks(&self, pubkey: &str, unlocks: &[DayUnlock]) -> Result<(), AppError> {
-        let mut all = self.unlocks.borrow_mut();
-        let rows = all.entry(pubkey.to_string()).or_default();
-        for unlock in unlocks {
-            if !rows.iter().any(|row| row.day == unlock.day) {
-                rows.push(*unlock);
-            }
-        }
-        Ok(())
     }
 
     async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError> {

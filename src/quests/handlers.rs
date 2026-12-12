@@ -101,8 +101,8 @@ pub async fn get_progress(
             now,
         ));
     }
-    let (current, _) = advance(deps, &account, zone, now).await?;
-    respond(deps, &account, current, now).await
+    let account = advance(deps, account, Some(zone), now).await?;
+    respond(deps, &account, now).await
 }
 
 /// `POST /reports`: record an app-confirmed quest as done.
@@ -118,8 +118,7 @@ pub async fn post_report(
         return Err(QuestError::InvalidRequest);
     }
     let account = load_quest_account(deps, pubkey).await?;
-    let zone = parse_tz(&account.tz).map_err(|_| QuestError::Unavailable)?;
-    let (current, unlocks) = advance(deps, &account, zone, now).await?;
+    let account = advance(deps, account, None, now).await?;
     let completions = deps
         .repo
         .load_completions(pubkey)
@@ -129,7 +128,7 @@ pub async fn post_report(
         .iter()
         .any(|done| done.day == report.day && done.quest_id == report.quest_id)
     {
-        return respond(deps, &account, current, now).await;
+        return respond(deps, &account, now).await;
     }
     let schedule = deps
         .repo
@@ -146,24 +145,29 @@ pub async fn post_report(
     if now >= account.deadline {
         return Err(QuestError::DeadlinePassed);
     }
-    if !is_open(report.day, current) {
+    if !is_open(report.day, account.max_day) {
         return Err(QuestError::QuestLocked);
     }
+    let cutoff = deps
+        .repo
+        .load_unlocks(pubkey)
+        .await
+        .map_err(|_| QuestError::Unavailable)?
+        .into_iter()
+        .find(|unlock| unlock.day == report.day)
+        .ok_or(QuestError::Unavailable)?;
     let completion = Completion {
         day: report.day,
         quest_id: report.quest_id,
         source: Confirmation::App,
-        on_time: unlocks
-            .iter()
-            .find(|unlock| unlock.day == report.day)
-            .is_some_and(|unlock| now < unlock.on_time_until),
+        on_time: now < cutoff.on_time_until,
         completed_at: now,
     };
     deps.repo
         .insert_completion_if_absent(pubkey, &completion)
         .await
         .map_err(|_| QuestError::Unavailable)?;
-    respond(deps, &account, current, now).await
+    respond(deps, &account, now).await
 }
 
 /// `PUT /featuring`: save a finisher's New Diviners choice.
@@ -191,42 +195,59 @@ pub async fn put_featuring(
         .map_err(|_| QuestError::Unavailable)
 }
 
-/// Bring the account up to `now` in `zone`: raise and save its day, save the
-/// zone, and record the on-time cutoff of each day that has just unlocked.
-/// Days already recorded keep the cutoff of the zone that unlocked them.
+/// Record days unlocked in the stored zone before applying a new zone. A day
+/// can have unlocked since the last request, even if it has no saved row yet.
 async fn advance(
     deps: &QuestDeps<'_>,
-    account: &QuestAccount,
-    zone: Tz,
+    mut account: QuestAccount,
+    requested_zone: Option<Tz>,
     now: DateTime<Utc>,
-) -> Result<(u8, Vec<DayUnlock>), QuestError> {
-    let current = today(now, zone, account.join_date, account.max_day);
-    if current != account.max_day || zone.name() != account.tz {
-        deps.repo
-            .update_tz_and_max_day(&account.pubkey, zone.name(), current)
+) -> Result<QuestAccount, QuestError> {
+    for _ in 0..3 {
+        let previous_zone = parse_tz(&account.tz).map_err(|_| QuestError::Unavailable)?;
+        let previous_day = today(now, previous_zone, account.join_date, account.max_day);
+        let zone = requested_zone.unwrap_or(previous_zone);
+        let current = today(now, zone, account.join_date, previous_day);
+        let stored = deps
+            .repo
+            .load_unlocks(&account.pubkey)
             .await
             .map_err(|_| QuestError::Unavailable)?;
-    }
-    let mut unlocks = deps
-        .repo
-        .load_unlocks(&account.pubkey)
-        .await
-        .map_err(|_| QuestError::Unavailable)?;
-    let new: Vec<DayUnlock> = (1..=current.min(QUEST_DAYS))
-        .filter(|day| !unlocks.iter().any(|unlock| unlock.day == *day))
-        .map(|day| DayUnlock {
-            day,
-            on_time_until: on_time_until(account.join_date, day, zone),
-        })
-        .collect();
-    if !new.is_empty() {
-        deps.repo
-            .record_unlocks(&account.pubkey, &new)
+        let enroll_zone = parse_tz(&account.enroll_tz).map_err(|_| QuestError::Unavailable)?;
+        let unlocks: Vec<_> = (1..=current.min(QUEST_DAYS))
+            .filter(|day| !stored.iter().any(|unlock| unlock.day == *day))
+            .map(|day| {
+                let unlock_zone = match day {
+                    1 => enroll_zone,
+                    day if day <= previous_day => previous_zone,
+                    _ => zone,
+                };
+                DayUnlock {
+                    day,
+                    on_time_until: on_time_until(account.join_date, day, unlock_zone),
+                }
+            })
+            .collect();
+
+        if current == account.max_day && zone == previous_zone && unlocks.is_empty() {
+            return Ok(account);
+        }
+        if deps
+            .repo
+            .save_calendar(&account, zone.name(), current, &unlocks)
             .await
-            .map_err(|_| QuestError::Unavailable)?;
-        unlocks.extend(new);
+            .map_err(|_| QuestError::Unavailable)?
+        {
+            account.tz = zone.name().to_string();
+            account.max_day = current;
+            return Ok(account);
+        }
+
+        // A concurrent request changed the calendar. Recompute using the zone
+        // and cutoffs it stored before attempting another update.
+        account = load_quest_account(deps, &account.pubkey).await?;
     }
-    Ok((current, unlocks))
+    Err(QuestError::Unavailable)
 }
 
 /// An enrolled account in the quest cohort. Holdout, not-eligible and
@@ -245,7 +266,6 @@ async fn load_quest_account(
 async fn respond(
     deps: &QuestDeps<'_>,
     account: &QuestAccount,
-    current: u8,
     now: DateTime<Utc>,
 ) -> Result<Value, QuestError> {
     let stored = deps
@@ -270,7 +290,7 @@ async fn respond(
         &schedule,
         variant,
         &completions,
-        current,
+        stored.max_day.max(account.max_day),
         now,
     ))
 }

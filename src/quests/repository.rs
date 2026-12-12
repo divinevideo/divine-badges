@@ -19,9 +19,9 @@ pub fn insert_account_if_absent_sql() -> String {
     )
 }
 
-/// `max_day` only ever rises, even if two requests race.
-pub fn update_tz_and_max_day_sql() -> &'static str {
-    "UPDATE quest_accounts SET tz = ?1, max_day = MAX(max_day, ?2), updated_at = ?3 WHERE pubkey = ?4"
+/// Save a calendar update only if it was calculated against the current state.
+pub fn save_calendar_sql() -> &'static str {
+    "UPDATE quest_accounts SET tz = ?1, max_day = MAX(max_day, ?2), updated_at = ?3 WHERE pubkey = ?4 AND tz = ?5 AND max_day = ?6"
 }
 
 pub fn set_featuring_sql() -> &'static str {
@@ -41,7 +41,7 @@ pub fn insert_completion_if_absent_sql() -> &'static str {
 }
 
 pub fn record_unlock_sql() -> &'static str {
-    "INSERT INTO quest_day_unlocks (pubkey, day, on_time_until) VALUES (?1, ?2, ?3) ON CONFLICT(pubkey, day) DO NOTHING"
+    "INSERT INTO quest_day_unlocks (pubkey, day, on_time_until) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM quest_accounts WHERE pubkey = ?1 AND tz = ?4 AND max_day = ?5) ON CONFLICT(pubkey, day) DO NOTHING"
 }
 
 pub fn load_unlocks_sql() -> &'static str {
@@ -186,23 +186,59 @@ mod d1 {
                 .ok_or_else(|| AppError::Repository("missing quest account after insert".into()))
         }
 
-        async fn update_tz_and_max_day(
+        async fn save_calendar(
             &self,
-            pubkey: &str,
+            account: &QuestAccount,
             tz: &str,
             max_day: u8,
-        ) -> Result<(), AppError> {
-            self.run(
-                update_tz_and_max_day_sql(),
-                &[
-                    JsValue::from_str(tz),
-                    JsValue::from_f64(f64::from(max_day)),
-                    JsValue::from_str(&format_timestamp(Utc::now())),
-                    JsValue::from_str(pubkey),
-                ],
-            )
-            .await?;
-            Ok(())
+            unlocks: &[DayUnlock],
+        ) -> Result<bool, AppError> {
+            let pubkey = JsValue::from_str(&account.pubkey);
+            let previous_zone = JsValue::from_str(&account.tz);
+            let previous_day = JsValue::from_f64(f64::from(account.max_day));
+            let mut statements = Vec::with_capacity(unlocks.len() + 1);
+            for unlock in unlocks {
+                statements.push(
+                    self.db
+                        .prepare(record_unlock_sql())
+                        .bind(&[
+                            pubkey.clone(),
+                            JsValue::from_f64(f64::from(unlock.day)),
+                            JsValue::from_str(&format_timestamp(unlock.on_time_until)),
+                            previous_zone.clone(),
+                            previous_day.clone(),
+                        ])
+                        .map_err(repository_error)?,
+                );
+            }
+            // D1 executes the batch in order as one transaction. The inserts
+            // and the update compare against the same prior account state.
+            statements.push(
+                self.db
+                    .prepare(save_calendar_sql())
+                    .bind(&[
+                        JsValue::from_str(tz),
+                        JsValue::from_f64(f64::from(max_day)),
+                        JsValue::from_str(&format_timestamp(Utc::now())),
+                        pubkey,
+                        previous_zone,
+                        previous_day,
+                    ])
+                    .map_err(repository_error)?,
+            );
+            let results = self.db.batch(statements).await.map_err(repository_error)?;
+            let updated = results
+                .last()
+                .ok_or_else(|| AppError::Repository("missing quest calendar result".into()))?;
+            if !updated.success() {
+                return Err(AppError::Repository("quest calendar update failed".into()));
+            }
+            Ok(updated
+                .meta()
+                .map_err(repository_error)?
+                .and_then(|meta| meta.changes)
+                .unwrap_or(0)
+                > 0)
         }
 
         async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError> {
@@ -254,25 +290,6 @@ mod d1 {
                 &as_js(completion_insert_bindings(pubkey, completion)),
             )
             .await
-        }
-
-        async fn record_unlocks(
-            &self,
-            pubkey: &str,
-            unlocks: &[DayUnlock],
-        ) -> Result<(), AppError> {
-            for unlock in unlocks {
-                self.run(
-                    record_unlock_sql(),
-                    &[
-                        JsValue::from_str(pubkey),
-                        JsValue::from_f64(f64::from(unlock.day)),
-                        JsValue::from_str(&format_timestamp(unlock.on_time_until)),
-                    ],
-                )
-                .await?;
-            }
-            Ok(())
         }
 
         async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError> {

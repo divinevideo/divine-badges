@@ -5,8 +5,7 @@ use divine_badges::quests::model::{Cohort, Completion, Confirmation, QuestAccoun
 use divine_badges::quests::repository::{
     account_insert_bindings, completion_insert_bindings, insert_account_if_absent_sql,
     insert_completion_if_absent_sql, load_account_sql, load_completions_sql, load_schedule_sql,
-    load_unlocks_sql, record_unlock_sql, set_featuring_sql, update_tz_and_max_day_sql,
-    QuestSqlValue,
+    load_unlocks_sql, record_unlock_sql, save_calendar_sql, set_featuring_sql, QuestSqlValue,
 };
 
 const MIGRATION: &str = include_str!("../migrations/0009_quests.sql");
@@ -99,8 +98,8 @@ fn insert_completion_uses_on_conflict_do_nothing() {
 fn reads_and_updates_are_scoped_to_one_pubkey() {
     assert!(load_account_sql().ends_with("FROM quest_accounts WHERE pubkey = ?1"));
     assert!(load_completions_sql().contains("FROM quest_completions WHERE pubkey = ?1"));
-    assert!(update_tz_and_max_day_sql().contains("WHERE pubkey = ?4"));
-    assert!(update_tz_and_max_day_sql().contains("MAX(max_day, ?2)"));
+    assert!(save_calendar_sql().contains("WHERE pubkey = ?4 AND tz = ?5 AND max_day = ?6"));
+    assert!(save_calendar_sql().contains("MAX(max_day, ?2)"));
     assert!(set_featuring_sql().contains("WHERE pubkey = ?3"));
     assert!(load_schedule_sql().contains("FROM quest_schedule"));
 }
@@ -156,6 +155,7 @@ fn model_enums_round_trip_their_stored_names() {
 #[test]
 fn unlock_cutoffs_are_written_once_per_day() {
     assert!(record_unlock_sql().starts_with("INSERT INTO quest_day_unlocks"));
+    assert!(record_unlock_sql().contains("WHERE pubkey = ?1 AND tz = ?4 AND max_day = ?5"));
     assert!(record_unlock_sql().ends_with("ON CONFLICT(pubkey, day) DO NOTHING"));
     assert!(load_unlocks_sql().contains("FROM quest_day_unlocks WHERE pubkey = ?1"));
     assert!(MIGRATION.contains("CREATE TABLE quest_day_unlocks"));

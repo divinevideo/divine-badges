@@ -191,13 +191,15 @@ pub trait QuestRepository {
         &self,
         account: &QuestAccount,
     ) -> Result<QuestAccount, AppError>;
-    /// Save the latest zone, and raise `max_day` to `max_day` if it is higher.
-    async fn update_tz_and_max_day(
+    /// Atomically save the zone, day and newly observed cutoffs. Returns false
+    /// if another request changed the zone or day since the account was read.
+    async fn save_calendar(
         &self,
-        pubkey: &str,
+        account: &QuestAccount,
         tz: &str,
         max_day: u8,
-    ) -> Result<(), AppError>;
+        unlocks: &[DayUnlock],
+    ) -> Result<bool, AppError>;
     async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError>;
     async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError>;
     async fn load_completions(&self, pubkey: &str) -> Result<Vec<Completion>, AppError>;
@@ -207,8 +209,6 @@ pub trait QuestRepository {
         pubkey: &str,
         completion: &Completion,
     ) -> Result<bool, AppError>;
-    /// Record each day's on-time cutoff; a day already recorded keeps its own.
-    async fn record_unlocks(&self, pubkey: &str, unlocks: &[DayUnlock]) -> Result<(), AppError>;
     async fn load_unlocks(&self, pubkey: &str) -> Result<Vec<DayUnlock>, AppError>;
 }
 
