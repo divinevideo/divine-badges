@@ -234,3 +234,11 @@ fn rejects_url_with_different_host() {
     let result = verify_nip98(Some(&header(&event)), "GET", &other, b"", at(&event, 0));
     assert_eq!(result, Err(Nip98Error::UrlMismatch));
 }
+
+#[test]
+fn rejects_bodyless_put_without_payload() {
+    // POST and PUT must carry a payload tag even when the body is empty.
+    let event = sign(27235, tags(REPORT_URL, "PUT", None));
+    let result = verify_nip98(Some(&header(&event)), "PUT", REPORT_URL, b"", at(&event, 0));
+    assert_eq!(result, Err(Nip98Error::PayloadMismatch));
+}
