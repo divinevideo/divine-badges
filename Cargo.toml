@@ -11,6 +11,7 @@ async-trait = "0.1"
 base64 = "0.22"
 bech32 = "0.11"
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "wasmbind"] }
+chrono-tz = { version = "0.10.4", default-features = false }
 futures = "0.3"
 getrandom = { version = "0.2", features = ["js"] }
 hex = "0.4"
