@@ -341,13 +341,14 @@ fn protected_account_reporting_standard_id_is_400() {
 }
 
 #[test]
-fn report_body_with_extra_fields_is_400() {
+fn report_body_must_match_the_contract_object() {
     let world = World::new();
     world.progress(joined());
     for body in [
         r#"{"questId":"send_message","day":11,"recipient":"x"}"#,
         r#"{"questId":"send_message"}"#,
         r#"{"questId":"send_message","day":"11"}"#,
+        r#"["send_message",11]"#,
         "not json",
     ] {
         assert_eq!(
@@ -408,12 +409,10 @@ fn featuring_after_finished_saves_choice() {
     .unwrap();
     assert!(world.repo.accounts.borrow()[&world.pubkey].featuring_opt_in);
     assert_eq!(world.progress(day_at(30))["featuringOptIn"], true);
-    let bad = block_on(put_featuring(
-        &world.deps(),
-        &world.pubkey,
-        br#"{"optIn":"yes"}"#,
-    ));
-    assert_eq!(bad.unwrap_err(), QuestError::InvalidRequest);
+    for body in [r#"{"optIn":"yes"}"#, "[false]"] {
+        let bad = block_on(put_featuring(&world.deps(), &world.pubkey, body.as_bytes()));
+        assert_eq!(bad.unwrap_err(), QuestError::InvalidRequest);
+    }
 }
 
 #[test]

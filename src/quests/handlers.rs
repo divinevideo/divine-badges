@@ -73,6 +73,19 @@ struct FeaturingBody {
     opt_in: bool,
 }
 
+fn parse_object<'a, T: Deserialize<'a>>(body: &'a [u8]) -> Result<T, QuestError> {
+    // Serde also accepts positional arrays for structs. The API takes objects.
+    if body
+        .iter()
+        .copied()
+        .find(|byte| !byte.is_ascii_whitespace())
+        != Some(b'{')
+    {
+        return Err(QuestError::InvalidRequest);
+    }
+    serde_json::from_slice(body).map_err(|_| QuestError::InvalidRequest)
+}
+
 /// `GET /progress`: enroll on first call, save the zone, and build the body.
 pub async fn get_progress(
     deps: &QuestDeps<'_>,
@@ -113,8 +126,7 @@ pub async fn post_report(
     body: &[u8],
     now: DateTime<Utc>,
 ) -> Result<Value, QuestError> {
-    let report: ReportBody =
-        serde_json::from_slice(body).map_err(|_| QuestError::InvalidRequest)?;
+    let report: ReportBody = parse_object(body)?;
     if !(1..=QUEST_DAYS).contains(&report.day) {
         return Err(QuestError::InvalidRequest);
     }
@@ -177,8 +189,7 @@ pub async fn put_featuring(
     pubkey: &str,
     body: &[u8],
 ) -> Result<(), QuestError> {
-    let choice: FeaturingBody =
-        serde_json::from_slice(body).map_err(|_| QuestError::InvalidRequest)?;
+    let choice: FeaturingBody = parse_object(body)?;
     let account = load_quest_account(deps, pubkey)
         .await
         .map_err(|error| match error {
