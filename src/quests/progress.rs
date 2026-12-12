@@ -89,13 +89,13 @@ pub fn build_progress(
     completions: &[Completion],
     today: u8,
     now: DateTime<Utc>,
-) -> Value {
+) -> Option<Value> {
     let status = status(account, completions, now);
     let mut body = Map::new();
     body.insert("version".into(), json!(PROGRESS_VERSION));
     body.insert("status".into(), json!(status.as_str()));
     if matches!(status, QuestStatus::Holdout | QuestStatus::NotEligible) {
-        return Value::Object(body);
+        return Some(Value::Object(body));
     }
     body.insert(
         "joinedAt".into(),
@@ -105,18 +105,18 @@ pub fn build_progress(
         body.insert("today".into(), json!(today));
     }
     body.insert("deadline".into(), json!(format_timestamp(account.deadline)));
-    let days: Vec<Value> = (1..=QUEST_DAYS)
-        .filter_map(|day| {
+    let days: Option<Vec<Value>> = (1..=QUEST_DAYS)
+        .map(|day| {
             let completion = completions.iter().find(|done| done.day == day);
             let entry = shown_entry(schedule, day, variant, completion)?;
             Some(day_body(entry, completion, today))
         })
         .collect();
-    body.insert("days".into(), Value::Array(days));
+    body.insert("days".into(), Value::Array(days?));
     // Awards arrive with slice 3.
     body.insert("awards".into(), json!([]));
     body.insert("featuringOptIn".into(), json!(account.featuring_opt_in));
-    Value::Object(body)
+    Some(Value::Object(body))
 }
 
 fn day_body(entry: &ScheduleEntry, completion: Option<&Completion>, today: u8) -> Value {

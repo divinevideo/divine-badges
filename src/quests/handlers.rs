@@ -92,14 +92,15 @@ pub async fn get_progress(
     .await
     .map_err(|_| QuestError::Unavailable)?;
     if account.cohort != Cohort::Quest {
-        return Ok(build_progress(
+        return build_progress(
             &account,
             &[],
             crate::quests::model::Variant::Standard,
             &[],
             1,
             now,
-        ));
+        )
+        .ok_or(QuestError::Unavailable);
     }
     let account = advance(deps, account, Some(zone), now).await?;
     respond(deps, &account, now).await
@@ -288,12 +289,13 @@ async fn respond(
         .await
         .map_err(|_| QuestError::Unavailable)?;
     let variant = schedule_variant(deps.protection, &account.pubkey).await;
-    Ok(build_progress(
+    build_progress(
         &stored,
         &schedule,
         variant,
         &completions,
         stored.max_day.max(account.max_day),
         now,
-    ))
+    )
+    .ok_or(QuestError::Unavailable)
 }

@@ -158,6 +158,18 @@ fn active_progress_matches_fixture_shape() {
 }
 
 #[test]
+fn incomplete_schedule_returns_unavailable() {
+    let world = World::new();
+    world
+        .repo
+        .schedule
+        .borrow_mut()
+        .retain(|entry| entry.day != 30);
+    let result = block_on(get_progress(&world.deps(), &world.pubkey, TZ, joined()));
+    assert_eq!(result.unwrap_err(), QuestError::Unavailable);
+}
+
+#[test]
 fn holdout_and_not_eligible_omit_days() {
     let mut holdout = World::new();
     holdout.pubkey = pubkey_where(|pubkey| in_holdout(pubkey, 10));
