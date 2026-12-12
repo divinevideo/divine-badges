@@ -208,3 +208,25 @@ pub trait QuestRepository {
         completion: &Completion,
     ) -> Result<bool, AppError>;
 }
+
+/// Whether the relay holds an event by an account from before a cutoff.
+/// Used to tell new accounts from existing ones.
+#[async_trait(?Send)]
+pub trait EarliestEventLookup {
+    async fn has_event_before(&self, pubkey: &str, before: DateTime<Utc>)
+        -> Result<bool, AppError>;
+}
+
+/// Whether an account gets the protected (minor) quest schedule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    Protected,
+    NotProtected,
+    /// No signal: no Keycast row, or no adapter configured.
+    Unknown,
+}
+
+#[async_trait(?Send)]
+pub trait AccountProtection {
+    async fn protection(&self, pubkey: &str) -> Result<Protection, AppError>;
+}
