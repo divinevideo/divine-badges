@@ -103,7 +103,7 @@ pub async fn get_progress(
         deps.holdout_percent,
     )
     .await
-    .map_err(|_| QuestError::Unavailable)?;
+    .map_err(unavailable("progress"))?;
     if account.cohort != Cohort::Quest {
         return build_progress(
             &account,
@@ -136,7 +136,7 @@ pub async fn post_report(
         .repo
         .load_completions(pubkey)
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("report completions read"))?;
     if completions
         .iter()
         .any(|done| done.day == report.day && done.quest_id == report.quest_id)
@@ -147,7 +147,7 @@ pub async fn post_report(
         .repo
         .load_schedule()
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("report schedule read"))?;
     let variant = schedule_variant(deps.protection, pubkey).await;
     let entry = assigned_entry(&schedule, report.day, variant)
         .filter(|entry| entry.quest_id == report.quest_id)
@@ -165,10 +165,10 @@ pub async fn post_report(
         .repo
         .load_unlocks(pubkey)
         .await
-        .map_err(|_| QuestError::Unavailable)?
+        .map_err(unavailable("report cutoff read"))?
         .into_iter()
         .find(|unlock| unlock.day == report.day)
-        .ok_or(QuestError::Unavailable)?;
+        .ok_or_else(|| unavailable_because("report", "no cutoff stored for an unlocked day"))?;
     let completion = Completion {
         day: report.day,
         quest_id: report.quest_id,
@@ -179,7 +179,7 @@ pub async fn post_report(
     deps.repo
         .insert_completion_if_absent(pubkey, &completion)
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("report write"))?;
     respond(deps, &account, now).await
 }
 
@@ -200,14 +200,14 @@ pub async fn put_featuring(
         .repo
         .load_completions(&account.pubkey)
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("featuring completions read"))?;
     if !is_finished(&completions) {
         return Err(QuestError::NotFinished);
     }
     deps.repo
         .set_featuring(pubkey, choice.opt_in)
         .await
-        .map_err(|_| QuestError::Unavailable)
+        .map_err(unavailable("featuring write"))
 }
 
 /// Record days unlocked in the stored zone before applying a new zone. A day
@@ -219,7 +219,8 @@ async fn advance(
     now: DateTime<Utc>,
 ) -> Result<QuestAccount, QuestError> {
     for _ in 0..3 {
-        let previous_zone = parse_tz(&account.tz).map_err(|_| QuestError::Unavailable)?;
+        let previous_zone = parse_tz(&account.tz)
+            .map_err(|_| unavailable_because("calendar", "the stored zone is not an IANA zone"))?;
         let previous_day = today(now, previous_zone, account.join_date, account.max_day);
         let zone = requested_zone.unwrap_or(previous_zone);
         let current = today(now, zone, account.join_date, previous_day);
@@ -227,8 +228,10 @@ async fn advance(
             .repo
             .load_unlocks(&account.pubkey)
             .await
-            .map_err(|_| QuestError::Unavailable)?;
-        let enroll_zone = parse_tz(&account.enroll_tz).map_err(|_| QuestError::Unavailable)?;
+            .map_err(unavailable("calendar cutoffs read"))?;
+        let enroll_zone = parse_tz(&account.enroll_tz).map_err(|_| {
+            unavailable_because("calendar", "the enrollment zone is not an IANA zone")
+        })?;
         let unlocks: Vec<_> = (1..=current.min(QUEST_DAYS))
             .filter(|day| !stored.iter().any(|unlock| unlock.day == *day))
             .map(|day| {
@@ -251,7 +254,7 @@ async fn advance(
             .repo
             .save_calendar(&account, zone.name(), current, &unlocks)
             .await
-            .map_err(|_| QuestError::Unavailable)?
+            .map_err(unavailable("calendar write"))?
         {
             account.tz = zone.name().to_string();
             account.max_day = current;
@@ -262,7 +265,10 @@ async fn advance(
         // and cutoffs it stored before attempting another update.
         account = load_quest_account(deps, &account.pubkey).await?;
     }
-    Err(QuestError::Unavailable)
+    Err(unavailable_because(
+        "calendar",
+        "concurrent updates kept changing the calendar",
+    ))
 }
 
 /// An enrolled account in the quest cohort. Holdout, not-eligible and
@@ -274,7 +280,7 @@ async fn load_quest_account(
     match deps.repo.load_account(pubkey).await {
         Ok(Some(account)) if account.cohort == Cohort::Quest => Ok(account),
         Ok(_) => Err(QuestError::QuestLocked),
-        Err(_) => Err(QuestError::Unavailable),
+        Err(error) => Err(unavailable("account read")(error)),
     }
 }
 
@@ -287,18 +293,18 @@ async fn respond(
         .repo
         .load_account(&account.pubkey)
         .await
-        .map_err(|_| QuestError::Unavailable)?
+        .map_err(unavailable("progress account read"))?
         .unwrap_or_else(|| account.clone());
     let schedule = deps
         .repo
         .load_schedule()
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("progress schedule read"))?;
     let completions = deps
         .repo
         .load_completions(&account.pubkey)
         .await
-        .map_err(|_| QuestError::Unavailable)?;
+        .map_err(unavailable("progress completions read"))?;
     let variant = schedule_variant(deps.protection, &account.pubkey).await;
     build_progress(
         &stored,
@@ -308,5 +314,25 @@ async fn respond(
         stored.max_day.max(account.max_day),
         now,
     )
-    .ok_or(QuestError::Unavailable)
+    .ok_or_else(|| unavailable_because("progress", "the schedule is missing a day"))
 }
+
+/// Map a storage, relay or stored-data failure to a 503 and log the cause.
+/// `QuestError` carries no cause, so this log is the only record of why a
+/// request was unavailable.
+fn unavailable<E: std::fmt::Display>(context: &'static str) -> impl FnOnce(E) -> QuestError {
+    move |error| unavailable_because(context, &error.to_string())
+}
+
+fn unavailable_because(context: &str, cause: &str) -> QuestError {
+    log_unavailable(context, cause);
+    QuestError::Unavailable
+}
+
+#[cfg(target_arch = "wasm32")]
+fn log_unavailable(context: &str, cause: &str) {
+    worker::console_error!("quest {} unavailable: {}", context, cause);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn log_unavailable(_context: &str, _cause: &str) {}
