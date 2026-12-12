@@ -84,16 +84,34 @@ mod wasm_client {
                 let request = serde_json::json!(["REQ", QUERY_SUBSCRIPTION_ID, filter]);
                 connection.send(&request)?;
                 let mut events = Vec::new();
-                let mut resent_after_auth = false;
+                let mut auth_event_id = None::<String>;
+                let mut authenticated = false;
+                let mut retry_requested = false;
+                let mut retried = false;
                 while let Some(message) = connection.messages.next().await {
                     if let Some(challenge) = auth_challenge(&message)? {
-                        self.authenticate(&connection, &challenge)?;
+                        auth_event_id = Some(self.authenticate(&connection, &challenge)?);
+                        authenticated = false;
                         continue;
                     }
                     if message.starts_with("__CLOSE__") {
                         return Err(AppError::Relay(format!(
                             "relay closed during query: {message}"
                         )));
+                    }
+                    if let Some(id) = &auth_event_id {
+                        if let Some((accepted, reason)) = ok_response(&message, id)? {
+                            auth_event_id = None;
+                            authenticated = accepted;
+                            if retry_requested && !retried {
+                                if !accepted {
+                                    return Err(AppError::Relay(reason));
+                                }
+                                connection.send(&request)?;
+                                retried = true;
+                            }
+                            continue;
+                        }
                     }
                     match subscription_message(&message)? {
                         SubscriptionMessage::Event(event) => events.push(*event),
@@ -103,10 +121,14 @@ mod wasm_client {
                             return Ok(events);
                         }
                         SubscriptionMessage::Closed(reason)
-                            if reason.starts_with("auth-required") && !resent_after_auth =>
+                            if reason.starts_with("auth-required") && !retry_requested =>
                         {
-                            resent_after_auth = true;
-                            connection.send(&request)?;
+                            retry_requested = true;
+                            events.clear();
+                            if authenticated {
+                                connection.send(&request)?;
+                                retried = true;
+                            }
                         }
                         SubscriptionMessage::Closed(reason) => {
                             return Err(AppError::Relay(format!("relay closed query: {reason}")));
@@ -130,10 +152,11 @@ mod wasm_client {
             &self,
             connection: &RelayConnection,
             challenge: &str,
-        ) -> Result<(), AppError> {
+        ) -> Result<String, AppError> {
             let auth = build_auth_event(challenge, &self.relay_url);
             let signed = self.signer.sign(&auth).map_err(AppError::Relay)?;
-            connection.send(&serde_json::json!(["AUTH", signed]))
+            connection.send(&serde_json::json!(["AUTH", signed]))?;
+            Ok(signed.id)
         }
     }
 
@@ -190,13 +213,15 @@ mod wasm_client {
             socket.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
 
             let onclose = {
+                let open_tx = Rc::clone(&open_tx);
                 let message_tx = message_tx.clone();
                 Closure::<dyn FnMut(CloseEvent)>::new(move |event: CloseEvent| {
-                    let _ = message_tx.unbounded_send(format!(
-                        "__CLOSE__:{}:{}",
-                        event.code(),
-                        event.reason()
-                    ));
+                    let message = format!("__CLOSE__:{}:{}", event.code(), event.reason());
+                    if let Some(tx) = open_tx.borrow_mut().take() {
+                        let _ = tx.send(Err(message));
+                    } else {
+                        let _ = message_tx.unbounded_send(message);
+                    }
                 })
             };
             socket.set_onclose(Some(onclose.as_ref().unchecked_ref()));
