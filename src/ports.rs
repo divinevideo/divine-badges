@@ -6,6 +6,7 @@ use crate::engagement::AutomatedCampaign;
 use crate::error::AppError;
 use crate::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim, DivinerCandidate};
 use crate::nostr::{DefinitionPublishResult, SignedNostrEvent};
+use crate::quests::model::{Completion, QuestAccount, ScheduleEntry};
 
 #[async_trait(?Send)]
 pub trait AwardRepository {
@@ -178,4 +179,32 @@ pub trait DiscordClient {
 #[async_trait(?Send)]
 pub trait CampaignClient {
     async fn create_campaign(&self, campaign: &AutomatedCampaign) -> Result<(), AppError>;
+}
+
+/// Storage for 30 Days of Divine enrollment, schedule and completions.
+#[async_trait(?Send)]
+pub trait QuestRepository {
+    async fn load_account(&self, pubkey: &str) -> Result<Option<QuestAccount>, AppError>;
+    /// Insert the account unless a row exists, then return the stored row,
+    /// which is the other request's row when two first requests race.
+    async fn insert_account_if_absent(
+        &self,
+        account: &QuestAccount,
+    ) -> Result<QuestAccount, AppError>;
+    /// Save the latest zone, and raise `max_day` to `max_day` if it is higher.
+    async fn update_tz_and_max_day(
+        &self,
+        pubkey: &str,
+        tz: &str,
+        max_day: u8,
+    ) -> Result<(), AppError>;
+    async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError>;
+    async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError>;
+    async fn load_completions(&self, pubkey: &str) -> Result<Vec<Completion>, AppError>;
+    /// True when this call wrote the completion.
+    async fn insert_completion_if_absent(
+        &self,
+        pubkey: &str,
+        completion: &Completion,
+    ) -> Result<bool, AppError>;
 }
