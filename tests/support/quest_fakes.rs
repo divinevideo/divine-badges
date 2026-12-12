@@ -123,3 +123,32 @@ impl AccountProtection for FakeProtection {
         self.0.clone().map_err(AppError::Api)
     }
 }
+
+/// The schedule rows the migration seeds.
+pub fn seeded_schedule() -> Vec<ScheduleEntry> {
+    use divine_badges::quests::model::{Confirmation, Variant};
+    include_str!("../../migrations/0009_quests.sql")
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            line.starts_with('(') && (line.contains("'standard'") || line.contains("'protected'"))
+        })
+        .map(|line| {
+            let line = line.trim_start_matches('(').trim_end_matches([',', ';']);
+            let line = line.strip_suffix(')').unwrap();
+            let fields: Vec<&str> = line.splitn(6, ", ").collect();
+            let unquote = |field: &str| field.trim_matches('\'').to_string();
+            ScheduleEntry {
+                day: fields[0].parse().unwrap(),
+                variant: Variant::parse(&unquote(fields[1])).unwrap(),
+                quest_id: unquote(fields[2]),
+                confirmation: Confirmation::parse(&unquote(fields[3])).unwrap(),
+                target: fields[4].parse().ok(),
+                params: match serde_json::from_str(&unquote(fields[5])).unwrap() {
+                    serde_json::Value::Object(map) => map,
+                    other => panic!("params not an object: {other}"),
+                },
+            }
+        })
+        .collect()
+}

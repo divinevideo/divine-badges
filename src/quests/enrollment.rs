@@ -36,8 +36,8 @@ pub fn in_holdout(pubkey: &str, percent: u8) -> bool {
 /// relay fails, nothing is stored, so the next request tries again. When two
 /// first requests race, both return the row that was stored first.
 pub async fn enroll_or_load(
-    repo: &impl QuestRepository,
-    lookup: &impl EarliestEventLookup,
+    repo: &(impl QuestRepository + ?Sized),
+    lookup: &(impl EarliestEventLookup + ?Sized),
     pubkey: &str,
     tz: Tz,
     now: DateTime<Utc>,
@@ -77,7 +77,10 @@ pub async fn enroll_or_load(
 
 /// The schedule an account gets right now. A lookup error fails closed to
 /// `Protected`; no signal (`Unknown`) gets the standard schedule.
-pub async fn schedule_variant(protection: &impl AccountProtection, pubkey: &str) -> Variant {
+pub async fn schedule_variant(
+    protection: &(impl AccountProtection + ?Sized),
+    pubkey: &str,
+) -> Variant {
     match protection.protection(pubkey).await {
         Ok(Protection::NotProtected) | Ok(Protection::Unknown) => Variant::Standard,
         Ok(Protection::Protected) | Err(_) => Variant::Protected,
