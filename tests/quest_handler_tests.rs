@@ -372,6 +372,18 @@ fn featuring_before_finished_is_403() {
 }
 
 #[test]
+fn featuring_returns_unavailable_when_the_account_read_fails() {
+    let world = World::new();
+    world.repo.fail_account_reads.set(true);
+    let result = block_on(put_featuring(
+        &world.deps(),
+        &world.pubkey,
+        br#"{"optIn":true}"#,
+    ));
+    assert_eq!(result.unwrap_err(), QuestError::Unavailable);
+}
+
+#[test]
 fn featuring_after_finished_saves_choice() {
     let world = World::new();
     world.progress(joined());

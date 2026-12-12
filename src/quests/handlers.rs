@@ -180,7 +180,10 @@ pub async fn put_featuring(
         serde_json::from_slice(body).map_err(|_| QuestError::InvalidRequest)?;
     let account = load_quest_account(deps, pubkey)
         .await
-        .map_err(|_| QuestError::NotFinished)?;
+        .map_err(|error| match error {
+            QuestError::QuestLocked => QuestError::NotFinished,
+            other => other,
+        })?;
     let completions = deps
         .repo
         .load_completions(&account.pubkey)

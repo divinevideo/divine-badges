@@ -110,12 +110,15 @@ mod d1 {
                 .run()
                 .await
                 .map_err(repository_error)?;
+            if !result.success() {
+                return Err(AppError::Repository("quest database write failed".into()));
+            }
             let changes = result
                 .meta()
                 .map_err(repository_error)?
                 .and_then(|meta| meta.changes)
                 .unwrap_or(0);
-            Ok(result.success() && changes > 0)
+            Ok(changes > 0)
         }
     }
 

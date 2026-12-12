@@ -1,7 +1,7 @@
 //! In-memory fakes of the quest ports, shared by the quest use-case tests.
 #![allow(dead_code)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -12,6 +12,7 @@ use divine_badges::quests::model::{Completion, DayUnlock, QuestAccount, Schedule
 
 #[derive(Default)]
 pub struct FakeQuestRepo {
+    pub fail_account_reads: Cell<bool>,
     pub accounts: RefCell<HashMap<String, QuestAccount>>,
     pub schedule: RefCell<Vec<ScheduleEntry>>,
     pub completions: RefCell<HashMap<String, Vec<Completion>>>,
@@ -23,6 +24,9 @@ pub struct FakeQuestRepo {
 #[async_trait(?Send)]
 impl QuestRepository for FakeQuestRepo {
     async fn load_account(&self, pubkey: &str) -> Result<Option<QuestAccount>, AppError> {
+        if self.fail_account_reads.get() {
+            return Err(AppError::Repository("account read failed".into()));
+        }
         Ok(self.accounts.borrow().get(pubkey).cloned())
     }
 
