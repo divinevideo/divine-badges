@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::awards::award_catalog;
 use crate::config::{creator_link_for_base, series_playlist_url_for_base};
-use crate::eligibility::is_diviner_award_hidden_creator;
+use crate::eligibility::{is_diviner_award_hidden_creator, migrated_creator_account};
 use crate::error::AppError;
 use crate::models::AwardRun;
 use crate::period::period_bounds_for_key;
@@ -64,26 +64,50 @@ pub struct AwardWinnersPage {
     pub total_unique: usize,
 }
 
-/// Deduplicate completed award runs by `winner_pubkey` (case-insensitive),
-/// preserving each creator's most recent win (assuming `runs` is ordered by
-/// `period_key DESC`) and counting their total wins in that award category.
+/// Deduplicate completed award runs by canonical `winner_pubkey`
+/// (case-insensitive, applying `CREATOR_ACCOUNT_MIGRATIONS` and omitting
+/// hidden pubkeys), preserving each creator's most recent win (assuming `runs`
+/// is ordered by `period_key DESC`) and counting their total wins in that award
+/// category.
 pub fn deduplicate_runs_by_winner(runs: Vec<AwardRun>) -> Vec<(AwardRun, usize)> {
-    let mut index_by_pubkey: HashMap<String, usize> = HashMap::new();
-    let mut unique: Vec<(AwardRun, usize)> = Vec::new();
+    deduplicate_runs_internal(runs)
+        .into_iter()
+        .map(|(run, count, _)| (run, count))
+        .collect()
+}
 
-    for run in runs {
+fn deduplicate_runs_internal(runs: Vec<AwardRun>) -> Vec<(AwardRun, usize, bool)> {
+    let mut index_by_pubkey: HashMap<String, usize> = HashMap::new();
+    let mut unique: Vec<(AwardRun, usize, bool)> = Vec::new();
+
+    for mut run in runs {
         let Some(pubkey) = run.winner_pubkey.as_deref() else {
             continue;
         };
-        let key = pubkey.trim().to_ascii_lowercase();
-        if key.is_empty() || is_diviner_award_hidden_creator(&key) {
+        let raw_key = pubkey.trim().to_ascii_lowercase();
+        if raw_key.is_empty() || is_diviner_award_hidden_creator(&raw_key) {
             continue;
         }
-        if let Some(&idx) = index_by_pubkey.get(&key) {
+        let (canonical_key, was_migrated) =
+            if let Some(migration) = migrated_creator_account(&raw_key) {
+                if is_diviner_award_hidden_creator(migration.new_pubkey) {
+                    continue;
+                }
+                run.winner_pubkey = Some(migration.new_pubkey.to_string());
+                run.winner_display_name = Some(migration.display_name.to_string());
+                run.winner_name = None;
+                run.winner_nip05 = Some(migration.nip05.to_string());
+                run.winner_picture = Some(migration.picture.to_string());
+                (migration.new_pubkey.to_ascii_lowercase(), true)
+            } else {
+                (raw_key, false)
+            };
+
+        if let Some(&idx) = index_by_pubkey.get(&canonical_key) {
             unique[idx].1 += 1;
         } else {
-            index_by_pubkey.insert(key, unique.len());
-            unique.push((run, 1));
+            index_by_pubkey.insert(canonical_key, unique.len());
+            unique.push((run, 1, was_migrated));
         }
     }
 
@@ -154,30 +178,34 @@ pub async fn build_view_with_videos_and_series<R: AwardRepository, V: PeriodTopV
         let raw_runs = repository
             .load_recent_completed_runs(award.slug, DEDUP_SCAN_LIMIT)
             .await?;
-        let unique = deduplicate_runs_by_winner(raw_runs);
+        let unique = deduplicate_runs_internal(raw_runs);
         let total_unique = unique.len();
-        let page: Vec<(AwardRun, usize)> = unique.into_iter().take(HISTORY_LIMIT).collect();
+        let page: Vec<(AwardRun, usize, bool)> = unique.into_iter().take(HISTORY_LIMIT).collect();
         section_runs.push((award, total_unique, page));
     }
 
     let mut pending_fetches = Vec::new();
     for (section_idx, (award, _total, runs)) in section_runs.iter().enumerate() {
-        for (run_idx, (run, _win_count)) in runs.iter().enumerate() {
+        for (run_idx, (run, _win_count, was_migrated)) in runs.iter().enumerate() {
             let Some(pubkey) = run.winner_pubkey.as_deref() else {
                 continue;
             };
             if let Some((start, end)) = period_bounds_for_key(award.slug, &run.period_key) {
-                pending_fetches.push((section_idx, run_idx, pubkey.to_string(), start, end));
+                pending_fetches.push((
+                    section_idx,
+                    run_idx,
+                    pubkey.to_string(),
+                    start,
+                    end,
+                    *was_migrated,
+                ));
             }
         }
     }
 
     let fetched = join_all(pending_fetches.into_iter().map(
-        |(section_idx, run_idx, pubkey, start, end)| async move {
-            let thumbs = videos
-                .top_videos_for_period(&pubkey, start, end, PERIOD_TOP_VIDEOS_LIMIT)
-                .await
-                .unwrap_or_default();
+        |(section_idx, run_idx, pubkey, start, end, was_migrated)| async move {
+            let thumbs = fetch_winner_thumbs(videos, &pubkey, start, end, was_migrated).await;
             ((section_idx, run_idx), thumbs)
         },
     ))
@@ -193,7 +221,7 @@ pub async fn build_view_with_videos_and_series<R: AwardRepository, V: PeriodTopV
         let entries = runs
             .into_iter()
             .enumerate()
-            .filter_map(|(run_idx, (run, win_count))| {
+            .filter_map(|(run_idx, (run, win_count, _was_migrated))| {
                 let thumbs = thumbs_by_slot
                     .remove(&(section_idx, run_idx))
                     .unwrap_or_default();
@@ -235,27 +263,33 @@ pub async fn build_award_winners_page<R: AwardRepository, V: PeriodTopVideosClie
     let raw_runs = repository
         .load_recent_completed_runs(award_slug, DEDUP_SCAN_LIMIT)
         .await?;
-    let unique = deduplicate_runs_by_winner(raw_runs);
+    let unique = deduplicate_runs_internal(raw_runs);
     let total_unique = unique.len();
 
-    let slice: Vec<(AwardRun, usize)> = unique.into_iter().skip(offset).take(page_limit).collect();
+    let slice: Vec<(AwardRun, usize, bool)> =
+        unique.into_iter().skip(offset).take(page_limit).collect();
     let end = offset.saturating_add(slice.len());
     let next_offset = (end < total_unique).then_some(end);
 
-    let fetched = join_all(slice.iter().enumerate().map(|(idx, (run, _))| {
-        let pubkey = run.winner_pubkey.clone();
-        let bounds = period_bounds_for_key(award_slug, &run.period_key);
-        async move {
-            let thumbs = match (pubkey, bounds) {
-                (Some(pk), Some((start, end))) => videos
-                    .top_videos_for_period(&pk, start, end, PERIOD_TOP_VIDEOS_LIMIT)
-                    .await
-                    .unwrap_or_default(),
-                _ => Vec::new(),
-            };
-            (idx, thumbs)
-        }
-    }))
+    let fetched = join_all(
+        slice
+            .iter()
+            .enumerate()
+            .map(|(idx, (run, _, was_migrated))| {
+                let pubkey = run.winner_pubkey.clone();
+                let bounds = period_bounds_for_key(award_slug, &run.period_key);
+                let was_migrated = *was_migrated;
+                async move {
+                    let thumbs = match (pubkey, bounds) {
+                        (Some(pk), Some((start, end))) => {
+                            fetch_winner_thumbs(videos, &pk, start, end, was_migrated).await
+                        }
+                        _ => Vec::new(),
+                    };
+                    (idx, thumbs)
+                }
+            }),
+    )
     .await;
 
     let mut thumbs_by_idx = HashMap::with_capacity(fetched.len());
@@ -266,7 +300,7 @@ pub async fn build_award_winners_page<R: AwardRepository, V: PeriodTopVideosClie
     let entries = slice
         .into_iter()
         .enumerate()
-        .filter_map(|(idx, (run, win_count))| {
+        .filter_map(|(idx, (run, win_count, _was_migrated))| {
             let thumbs = thumbs_by_idx.remove(&idx).unwrap_or_default();
             build_entry(run, win_count, thumbs, creator_base_url, base)
         })
@@ -278,6 +312,31 @@ pub async fn build_award_winners_page<R: AwardRepository, V: PeriodTopVideosClie
         next_offset,
         total_unique,
     })
+}
+
+async fn fetch_winner_thumbs<V: PeriodTopVideosClient>(
+    videos: &V,
+    pubkey: &str,
+    start: chrono::DateTime<chrono::Utc>,
+    end: chrono::DateTime<chrono::Utc>,
+    was_migrated: bool,
+) -> Vec<crate::divine_api::PeriodVideoThumb> {
+    let thumbs = videos
+        .top_videos_for_period(pubkey, start, end, PERIOD_TOP_VIDEOS_LIMIT)
+        .await
+        .unwrap_or_default();
+    if thumbs.is_empty() && was_migrated {
+        return videos
+            .top_videos_for_period(
+                pubkey,
+                chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
+                chrono::Utc::now(),
+                PERIOD_TOP_VIDEOS_LIMIT,
+            )
+            .await
+            .unwrap_or_default();
+    }
+    thumbs
 }
 
 fn build_entry(

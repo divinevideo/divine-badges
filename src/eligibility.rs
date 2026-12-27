@@ -18,6 +18,34 @@ pub const DIVINER_AWARD_EXCLUDED_PUBKEYS: [&str; 10] = [
 pub const DIVINER_AWARD_HIDDEN_PUBKEYS: [&str; 1] =
     ["3d8a667b6defd4906700a55f64fb26b004f8681fde6d8f2f7501903bac0d4a58"];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreatorAccountMigration {
+    pub old_pubkey: &'static str,
+    pub new_pubkey: &'static str,
+    pub display_name: &'static str,
+    pub nip05: &'static str,
+    pub picture: &'static str,
+}
+
+/// Historical award winners who deleted their original account and returned on a
+/// new Nostr keypair, so public winner displays credit their active account and
+/// merge their historical win counts.
+pub const CREATOR_ACCOUNT_MIGRATIONS: [CreatorAccountMigration; 1] = [CreatorAccountMigration {
+    old_pubkey: "5d0a22dac50cd8e682f232351580b3be5365dee2205b22ce5a0f20e4c7f4d9a5",
+    new_pubkey: "03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50",
+    display_name: "𝖎𝖒𝖗𝖉𝖆𝖛𝖎𝖎𝖘 💀",
+    nip05: "_@imrdaviis.divine.video",
+    picture:
+        "https://media.divine.video/50b1af8fcfd1a96c5dc84321e1c986ecaaa04802626049202a3fd1fb25704280",
+}];
+
+pub fn migrated_creator_account(pubkey: &str) -> Option<&'static CreatorAccountMigration> {
+    let trimmed = pubkey.trim();
+    CREATOR_ACCOUNT_MIGRATIONS
+        .iter()
+        .find(|migration| migration.old_pubkey.eq_ignore_ascii_case(trimmed))
+}
+
 pub fn is_candidate_active_for_period(
     latest_eligible_publication_at: DateTime<Utc>,
     period_end: DateTime<Utc>,

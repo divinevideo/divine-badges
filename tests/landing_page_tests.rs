@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use divine_badges::divine_api::{
     build_period_top_videos_url, parse_period_top_videos_response, PeriodVideoThumb,
 };
-use divine_badges::eligibility::DIVINER_AWARD_HIDDEN_PUBKEYS;
+use divine_badges::eligibility::{CREATOR_ACCOUNT_MIGRATIONS, DIVINER_AWARD_HIDDEN_PUBKEYS};
 use divine_badges::error::AppError;
 use divine_badges::landing_page::{
     build_award_winners_page, build_view_with_videos, deduplicate_runs_by_winner, render_page,
@@ -763,4 +763,112 @@ fn landing_page_omits_explore_more_button_and_script_when_all_unique_winners_are
 
     assert!(!html.contains(r#"class="load-more-btn""#));
     assert!(!html.contains("/app/views/landing.js"));
+}
+
+struct MigratedVideosClient {
+    new_pubkey: String,
+}
+
+#[async_trait(?Send)]
+impl PeriodTopVideosClient for MigratedVideosClient {
+    async fn top_videos_for_period(
+        &self,
+        author_pubkey: &str,
+        start: DateTime<Utc>,
+        _end: DateTime<Utc>,
+        _limit: usize,
+    ) -> Result<Vec<PeriodVideoThumb>, AppError> {
+        if author_pubkey == self.new_pubkey && start == DateTime::<Utc>::UNIX_EPOCH {
+            return Ok(vec![PeriodVideoThumb {
+                event_id: "1".repeat(64),
+                title: "Active account clip".into(),
+                thumbnail: "https://media.divine.video/active.jpg".into(),
+            }]);
+        }
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn migrated_creator_remaps_old_slot_merges_wins_and_keeps_all_three_award_categories() {
+    let migration = CREATOR_ACCOUNT_MIGRATIONS[0];
+    let mut runs_by_slug = std::collections::HashMap::new();
+    // Daily: won under both new and old accounts -> merged into one Daily entry with 2 wins.
+    runs_by_slug.insert(
+        "diviner_of_the_day".to_string(),
+        vec![
+            completed_winner_run(
+                "diviner_of_the_day",
+                "2026-12-26",
+                migration.new_pubkey,
+                migration.display_name,
+            ),
+            completed_winner_run(
+                "diviner_of_the_day",
+                "2026-06-27",
+                migration.old_pubkey,
+                "imrdavis",
+            ),
+        ],
+    );
+    // Weekly: won under new account -> still appears in Weekly independently of Daily.
+    runs_by_slug.insert(
+        "diviner_of_the_week".to_string(),
+        vec![completed_winner_run(
+            "diviner_of_the_week",
+            "2026-W51",
+            migration.new_pubkey,
+            migration.display_name,
+        )],
+    );
+    // Monthly: won only under old deleted account -> remapped to new account + active fallback video.
+    runs_by_slug.insert(
+        "diviner_of_the_month".to_string(),
+        vec![completed_winner_run(
+            "diviner_of_the_month",
+            "2026-06",
+            migration.old_pubkey,
+            "imrdavis",
+        )],
+    );
+
+    let repo = StubRunsRepo { runs_by_slug };
+    let videos = MigratedVideosClient {
+        new_pubkey: migration.new_pubkey.to_string(),
+    };
+    let view = block_on(build_view_with_videos(
+        &repo,
+        &videos,
+        "https://divine.video",
+    ))
+    .unwrap();
+
+    // Appears once in Daily (merged wins = 2), once in Weekly (1 win), once in Monthly (remapped).
+    let daily = &view.sections[0];
+    assert_eq!(daily.entries.len(), 1);
+    assert_eq!(daily.entries[0].winner_name, migration.display_name);
+    assert_eq!(daily.entries[0].win_count, 2);
+
+    let weekly = &view.sections[1];
+    assert_eq!(weekly.entries.len(), 1);
+    assert_eq!(weekly.entries[0].winner_name, migration.display_name);
+    assert_eq!(weekly.entries[0].win_count, 1);
+
+    let monthly = &view.sections[2];
+    assert_eq!(monthly.entries.len(), 1);
+    assert_eq!(monthly.entries[0].period_key, "2026-06");
+    assert_eq!(monthly.entries[0].winner_name, migration.display_name);
+    assert_eq!(
+        monthly.entries[0].profile_url,
+        "https://imrdaviis.divine.video"
+    );
+    assert_eq!(
+        monthly.entries[0].winner_picture.as_deref(),
+        Some(migration.picture)
+    );
+    assert_eq!(monthly.entries[0].top_videos.len(), 1);
+    assert_eq!(
+        monthly.entries[0].top_videos[0].title,
+        "Active account clip"
+    );
 }
