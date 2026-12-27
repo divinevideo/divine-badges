@@ -6,6 +6,7 @@ use url::Url;
 
 use crate::awards::award_catalog;
 use crate::config::{creator_link_for_base, series_playlist_url_for_base};
+use crate::eligibility::is_diviner_award_hidden_creator;
 use crate::error::AppError;
 use crate::models::AwardRun;
 use crate::period::period_bounds_for_key;
@@ -75,7 +76,7 @@ pub fn deduplicate_runs_by_winner(runs: Vec<AwardRun>) -> Vec<(AwardRun, usize)>
             continue;
         };
         let key = pubkey.trim().to_ascii_lowercase();
-        if key.is_empty() {
+        if key.is_empty() || is_diviner_award_hidden_creator(&key) {
             continue;
         }
         if let Some(&idx) = index_by_pubkey.get(&key) {

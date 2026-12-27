@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use divine_badges::divine_api::{
     build_period_top_videos_url, parse_period_top_videos_response, PeriodVideoThumb,
 };
+use divine_badges::eligibility::DIVINER_AWARD_HIDDEN_PUBKEYS;
 use divine_badges::error::AppError;
 use divine_badges::landing_page::{
     build_award_winners_page, build_view_with_videos, deduplicate_runs_by_winner, render_page,
@@ -613,12 +614,19 @@ impl PeriodTopVideosClient for StubVideosClient {
 fn deduplicate_runs_by_winner_keeps_latest_win_and_counts_repeats_case_insensitively() {
     let pk_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     let pk_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let hidden = DIVINER_AWARD_HIDDEN_PUBKEYS[0];
     let mut empty_run = AwardRun::completed("diviner_of_the_day", "2026-12-21", "daily", "e0");
     empty_run.winner_pubkey = None;
 
     let runs = vec![
         completed_winner_run("diviner_of_the_day", "2026-12-26", pk_a, "imrdaviis"),
         completed_winner_run("diviner_of_the_day", "2026-12-25", pk_b, "nate"),
+        completed_winner_run(
+            "diviner_of_the_day",
+            "2026-12-25",
+            &hidden.to_ascii_uppercase(),
+            "hidden_creator",
+        ),
         completed_winner_run(
             "diviner_of_the_day",
             "2026-12-24",

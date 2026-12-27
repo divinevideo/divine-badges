@@ -54,7 +54,9 @@ WITH
         '89ef92b9ebe6dc1e4ea398f6477f227e95429627b0a33dc89b640e137b256be5',
         '295dbec79ee785496f703c9648f246665d46839c1d5f582c0342b4583da5ccb4',
         -- DIVINE_HQ_PUBKEY (src/showcase_2026.rs)
-        'c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e'
+        'c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e',
+        -- DIVINER_AWARD_HIDDEN_PUBKEYS (src/eligibility.rs)
+        '3d8a667b6defd4906700a55f64fb26b004f8681fde6d8f2f7501903bac0d4a58'
     ] AS excluded_pubkeys,
     active_creators AS (
         SELECT DISTINCT lower(toString(v.pubkey)) AS pubkey

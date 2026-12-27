@@ -10,7 +10,7 @@ use divine_badges::clock::Clock;
 use divine_badges::config::AppConfig;
 use divine_badges::digest::{CreatorPeriodStats, CreatorPeriodStatsResponse};
 use divine_badges::divine_api::ranked_candidates_for_period;
-use divine_badges::eligibility::DIVINER_AWARD_EXCLUDED_PUBKEYS;
+use divine_badges::eligibility::{DIVINER_AWARD_EXCLUDED_PUBKEYS, DIVINER_AWARD_HIDDEN_PUBKEYS};
 use divine_badges::engagement::AutomatedCampaign;
 use divine_badges::error::AppError;
 use divine_badges::models::{
@@ -1068,7 +1068,8 @@ fn passes_exact_closed_boundaries_and_window_to_ranked_candidates() {
     });
 }
 
-const CANDIDATE_WINDOW_WITH_EXCLUSIONS: usize = 20;
+const CANDIDATE_WINDOW_WITH_EXCLUSIONS: usize =
+    10 + DIVINER_AWARD_EXCLUDED_PUBKEYS.len() + DIVINER_AWARD_HIDDEN_PUBKEYS.len();
 
 #[test]
 fn excluded_personnel_do_not_consume_the_eligible_candidate_window() {

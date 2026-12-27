@@ -1,4 +1,4 @@
-use divine_badges::eligibility::DIVINER_AWARD_EXCLUDED_PUBKEYS;
+use divine_badges::eligibility::{DIVINER_AWARD_EXCLUDED_PUBKEYS, DIVINER_AWARD_HIDDEN_PUBKEYS};
 use divine_badges::error::AppError;
 use divine_badges::showcase_2026::{
     embedded_showcase_2026, parse_and_validate_showcase_snapshot, Showcase2026Snapshot,
@@ -264,6 +264,12 @@ fn export_sql_excludes_all_staff_and_divine_hq_pubkeys() {
         assert!(
             sql.contains(pubkey),
             "export-showcase-2026.sql must exclude staff pubkey {pubkey}"
+        );
+    }
+    for pubkey in DIVINER_AWARD_HIDDEN_PUBKEYS {
+        assert!(
+            sql.contains(pubkey),
+            "export-showcase-2026.sql must exclude hidden pubkey {pubkey}"
         );
     }
     assert!(

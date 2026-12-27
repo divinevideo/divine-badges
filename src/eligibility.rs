@@ -14,6 +14,10 @@ pub const DIVINER_AWARD_EXCLUDED_PUBKEYS: [&str; 10] = [
     "295dbec79ee785496f703c9648f246665d46839c1d5f582c0342b4583da5ccb4",
 ];
 
+// Accounts omitted from public Diviner winner displays and future award eligibility.
+pub const DIVINER_AWARD_HIDDEN_PUBKEYS: [&str; 1] =
+    ["3d8a667b6defd4906700a55f64fb26b004f8681fde6d8f2f7501903bac0d4a58"];
+
 pub fn is_candidate_active_for_period(
     latest_eligible_publication_at: DateTime<Utc>,
     period_end: DateTime<Utc>,
@@ -25,8 +29,17 @@ pub fn is_candidate_active_for_period(
     latest_eligible_publication_at >= active_since && latest_eligible_publication_at < period_end
 }
 
+pub fn is_diviner_award_hidden_creator(pubkey: &str) -> bool {
+    let trimmed = pubkey.trim();
+    DIVINER_AWARD_HIDDEN_PUBKEYS
+        .iter()
+        .any(|hidden| hidden.eq_ignore_ascii_case(trimmed))
+}
+
 pub fn is_diviner_award_excluded_creator(pubkey: &str) -> bool {
+    let trimmed = pubkey.trim();
     DIVINER_AWARD_EXCLUDED_PUBKEYS
         .iter()
-        .any(|excluded| excluded.eq_ignore_ascii_case(pubkey.trim()))
+        .any(|excluded| excluded.eq_ignore_ascii_case(trimmed))
+        || is_diviner_award_hidden_creator(trimmed)
 }
