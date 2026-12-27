@@ -11,6 +11,10 @@ fn render_page_groups_recent_history_by_award() {
             AwardHistorySection {
                 title: "Diviner of the Day",
                 description: "Daily winners from the closed UTC day.",
+                series_url: Some(
+                    "https://divine.video/list/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/diviner-of-the-day"
+                        .into(),
+                ),
                 entries: vec![AwardHistoryEntry {
                     period_key: "2026-04-12".into(),
                     winner_name: "rabble".into(),
@@ -21,11 +25,13 @@ fn render_page_groups_recent_history_by_award() {
             AwardHistorySection {
                 title: "Diviner of the Week",
                 description: "Weekly winners from the closed UTC week.",
+                series_url: None,
                 entries: vec![],
             },
             AwardHistorySection {
                 title: "Diviner of the Month",
                 description: "Monthly winners from the closed UTC month.",
+                series_url: None,
                 entries: vec![],
             },
         ],
@@ -37,6 +43,10 @@ fn render_page_groups_recent_history_by_award() {
     assert!(html.contains("rabble"));
     assert!(html.contains("Nothing here yet. Go make some noise."));
     assert!(html.contains("https://rabble.divine.video"));
+    assert!(html.contains("Watch the highlight series &rarr;"));
+    assert!(html.contains(
+        "https://divine.video/list/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/diviner-of-the-day"
+    ));
 }
 
 #[test]
@@ -45,6 +55,7 @@ fn hourly_status_copy_does_not_rewrite_winner_data() {
         sections: vec![AwardHistorySection {
             title: "Diviner of the Day",
             description: "Daily winners from the closed UTC day.",
+            series_url: None,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-04-12".into(),
                 winner_name: "updated daily".into(),
@@ -56,6 +67,7 @@ fn hourly_status_copy_does_not_rewrite_winner_data() {
 
     assert!(html.contains("Live &middot; checked hourly"));
     assert!(html.contains(">updated daily</a>"));
+    assert!(!html.contains("Watch the highlight series"));
 }
 
 #[test]

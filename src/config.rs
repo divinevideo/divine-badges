@@ -10,6 +10,7 @@ pub struct AppConfig {
     pub discord_webhook_url: String,
     pub divine_badge_image_url: String,
     pub divine_creator_base_url: String,
+    pub divine_series_curator_pubkey: Option<String>,
     pub engagement_api_base_url: Option<String>,
     pub engagement_access_client_id: Option<String>,
     pub engagement_access_client_secret: Option<String>,
@@ -76,6 +77,36 @@ fn is_valid_dns_username(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
 }
 
+pub fn valid_hex_pubkey(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.len() == 64 && trimmed.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Some(trimmed.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+pub fn series_playlist_url_for_base(
+    base_url: &str,
+    curator_pubkey: Option<&str>,
+    d_tag: &str,
+) -> Option<String> {
+    let curator = valid_hex_pubkey(curator_pubkey?)?;
+    let trimmed_tag = d_tag.trim();
+    if trimmed_tag.is_empty()
+        || !trimmed_tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    {
+        return None;
+    }
+    let base = base_url.trim_end_matches('/');
+    if base.is_empty() {
+        return None;
+    }
+    Some(format!("{base}/list/{curator}/{trimmed_tag}"))
+}
+
 pub fn validate_base_url(value: &str) -> Result<(), AppError> {
     if value.trim().is_empty() {
         Err(AppError::Config("missing base url".into()))
@@ -94,6 +125,10 @@ impl AppConfig {
             discord_webhook_url: binding_string(env, "DISCORD_WEBHOOK_URL")?,
             divine_badge_image_url: binding_string(env, "DIVINE_BADGE_IMAGE_URL")?,
             divine_creator_base_url: binding_string(env, "DIVINE_CREATOR_BASE_URL")?,
+            divine_series_curator_pubkey: optional_binding_string(
+                env,
+                "DIVINE_SERIES_CURATOR_PUBKEY",
+            ),
             engagement_api_base_url: optional_binding_string(env, "ENGAGEMENT_API_BASE_URL"),
             engagement_access_client_id: optional_binding_string(
                 env,
@@ -116,7 +151,7 @@ impl AppConfig {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn optional_binding_string(env: &worker::Env, name: &str) -> Option<String> {
+pub(crate) fn optional_binding_string(env: &worker::Env, name: &str) -> Option<String> {
     binding_string(env, name)
         .ok()
         .filter(|value| !value.trim().is_empty())
