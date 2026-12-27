@@ -1,5 +1,5 @@
 use crate::awards::award_catalog;
-use crate::config::creator_link_for_base;
+use crate::config::{creator_link_for_base, series_playlist_url_for_base};
 use crate::error::AppError;
 use crate::ports::AwardRepository;
 
@@ -24,6 +24,7 @@ pub struct AwardHistoryEntry {
 pub struct AwardHistorySection {
     pub title: &'static str,
     pub description: &'static str,
+    pub series_url: Option<String>,
     pub entries: Vec<AwardHistoryEntry>,
 }
 
@@ -43,6 +44,14 @@ pub fn route_path(path: &str) -> PublicRoute {
 pub async fn build_view<R: AwardRepository>(
     repository: &R,
     creator_base_url: &str,
+) -> Result<LandingPageView, AppError> {
+    build_view_with_series(repository, creator_base_url, None).await
+}
+
+pub async fn build_view_with_series<R: AwardRepository>(
+    repository: &R,
+    creator_base_url: &str,
+    series_curator_pubkey: Option<&str>,
 ) -> Result<LandingPageView, AppError> {
     let mut sections = Vec::new();
 
@@ -76,6 +85,11 @@ pub async fn build_view<R: AwardRepository>(
         sections.push(AwardHistorySection {
             title: award.badge_name,
             description: award.description,
+            series_url: series_playlist_url_for_base(
+                creator_base_url,
+                series_curator_pubkey,
+                award.d_tag,
+            ),
             entries,
         });
     }
@@ -130,12 +144,21 @@ fn render_section(section: &AwardHistorySection) -> String {
             .join("")
     };
 
+    let series_cta = match &section.series_url {
+        Some(url) => format!(
+            r#"<p class="series-cta"><a class="series-link" href="{url}">Watch the highlight series &rarr;</a></p>"#,
+            url = escape_html(url),
+        ),
+        None => String::new(),
+    };
+
     format!(
-        r#"<section class="award award--{slug}"><header class="award-head"><p class="eyebrow">{eyebrow}</p><h2>{title}</h2><p class="deck">{deck}</p></header><ol class="winners">{entries}</ol></section>"#,
+        r#"<section class="award award--{slug}"><header class="award-head"><p class="eyebrow">{eyebrow}</p><h2>{title}</h2><p class="deck">{deck}</p>{series_cta}</header><ol class="winners">{entries}</ol></section>"#,
         slug = slug_class,
         eyebrow = eyebrow,
         title = escape_html(section.title),
         deck = deck,
+        series_cta = series_cta,
         entries = entries
     )
 }
@@ -229,6 +252,13 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .award--monthly .eyebrow{color:var(--pink)}
 .award h2{color:var(--off);font-size:clamp(2.4rem,5vw,4.4rem)}
 .award .deck{color:var(--mint);font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:clamp(1.25rem,1.7vw,1.7rem);line-height:1.25}
+.series-cta{margin-top:6px}
+.series-link{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;border:2px solid var(--green);color:var(--off);font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.95rem;transition:background .15s,color .15s,transform .15s}
+.series-link:hover{background:var(--green);color:var(--dark);transform:translate(-2px,-2px)}
+.award--weekly .series-link{border-color:var(--yellow)}
+.award--weekly .series-link:hover{background:var(--yellow);color:var(--dark)}
+.award--monthly .series-link{border-color:var(--pink)}
+.award--monthly .series-link:hover{background:var(--pink);color:var(--dark)}
 .winners{list-style:none;display:grid;gap:16px}
 .winner{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;padding:22px 26px;background:var(--off);color:var(--dark);border:2px solid var(--dark);border-radius:22px;transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1);box-shadow:6px 6px 0 var(--green)}
 .winner:hover{transform:translate(-3px,-3px);box-shadow:9px 9px 0 var(--green)}

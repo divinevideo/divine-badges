@@ -75,6 +75,7 @@ Non-secret settings are committed as `[vars]` in `wrangler.toml`:
 | `DIVINE_RELAY_URL` | Nostr relay the issuer publishes badge events to |
 | `DIVINE_BADGE_IMAGE_URL` | Default badge artwork used when seeding definitions |
 | `DIVINE_CREATOR_BASE_URL` | Base URL for winner creator links on the landing page |
+| `DIVINE_SERIES_CURATOR_PUBKEY` | Optional 64-hex curator pubkey for official highlight series playlists (`kind:30005`, `diviner-of-the-{day,week,month}`); when set, links each award section on `/` to `/list/<curator>/<d_tag>` and attaches a `series` `a`-tag to published badge definitions |
 | `ENGAGEMENT_API_BASE_URL` | Base URL for the divine-engagement campaign API; empty, or either Access secret below missing, disables campaign creation |
 
 Secrets must be set with `wrangler secret put` before deploying. They are read from the worker's secret bindings, never from `wrangler.toml`:

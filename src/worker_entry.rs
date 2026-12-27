@@ -3,11 +3,11 @@ mod wasm_entry {
     use worker::{Context, Env, Method, Request, Response, ScheduleContext, ScheduledEvent};
 
     use crate::clock::{Clock, SystemClock};
-    use crate::config::{binding_string, AppConfig};
+    use crate::config::{binding_string, optional_binding_string, AppConfig};
     use crate::discord::WasmDiscordClient;
     use crate::divine_api::{WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient};
     use crate::engagement::EngagementCampaignClient;
-    use crate::landing_page::{build_view, render_page};
+    use crate::landing_page::{build_view_with_series, render_page};
     use crate::nip19::encode_npub;
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
     use crate::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
@@ -56,7 +56,8 @@ mod wasm_entry {
         let stats = WasmCreatorPeriodStatsClient::new(config.divine_api_base_url.clone());
         let publisher =
             WasmRelayClient::new(config.divine_relay_url.clone(), &config.nostr_issuer_nsec)
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| error.to_string())?
+                .with_series_curator(config.divine_series_curator_pubkey.clone());
         let campaigns = EngagementCampaignClient::from_config(&config);
         let discord = WasmDiscordClient::new(config.discord_webhook_url.clone());
         let clock = SystemClock;
@@ -82,7 +83,10 @@ mod wasm_entry {
         let repository = D1AwardRepository::new(database);
         let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
             .unwrap_or_else(|_| "https://divine.video".into());
-        match build_view(&repository, &creator_base_url).await {
+        let series_curator = optional_binding_string(&env, "DIVINE_SERIES_CURATOR_PUBKEY");
+        match build_view_with_series(&repository, &creator_base_url, series_curator.as_deref())
+            .await
+        {
             Ok(view) => Response::from_html(render_page(&view)),
             Err(_) => Response::error("Internal Server Error", 500),
         }

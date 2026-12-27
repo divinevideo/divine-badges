@@ -813,6 +813,7 @@ fn config() -> AppConfig {
         discord_webhook_url: "https://discord.example/webhook".into(),
         divine_badge_image_url: "https://cdn.divine.video/logo.png".into(),
         divine_creator_base_url: "https://divine.video".into(),
+        divine_series_curator_pubkey: None,
         engagement_api_base_url: None,
         engagement_access_client_id: None,
         engagement_access_client_secret: None,
