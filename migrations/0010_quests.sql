@@ -14,6 +14,7 @@ CREATE TABLE quest_accounts (
   deadline TEXT NOT NULL,
   max_day INTEGER NOT NULL,
   featuring_opt_in INTEGER NOT NULL DEFAULT 0,
+  featuring_withdrawn_at INTEGER, -- D1 Unix seconds, independent of calendar writes
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

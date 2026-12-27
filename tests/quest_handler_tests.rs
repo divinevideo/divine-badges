@@ -380,6 +380,7 @@ fn featuring_before_finished_is_403() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ));
     assert_eq!(result.unwrap_err(), QuestError::NotFinished);
 }
@@ -392,6 +393,7 @@ fn featuring_returns_unavailable_when_the_account_read_fails() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ));
     assert_eq!(result.unwrap_err(), QuestError::Unavailable);
 }
@@ -405,14 +407,50 @@ fn featuring_after_finished_saves_choice() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ))
     .unwrap();
     assert!(world.repo.accounts.borrow()[&world.pubkey].featuring_opt_in);
     assert_eq!(world.progress(day_at(30))["featuringOptIn"], true);
     for body in [r#"{"optIn":"yes"}"#, "[false]"] {
-        let bad = block_on(put_featuring(&world.deps(), &world.pubkey, body.as_bytes()));
+        let bad = block_on(put_featuring(
+            &world.deps(),
+            &world.pubkey,
+            body.as_bytes(),
+            day_at(30),
+        ));
         assert_eq!(bad.unwrap_err(), QuestError::InvalidRequest);
     }
+}
+
+#[test]
+fn featuring_withdrawal_rejects_ambiguous_opt_ins_and_allows_a_fresh_choice() {
+    let world = World::new();
+    world.progress(joined());
+    world.complete_all();
+    let save = |opt_in: bool, offset| {
+        let body = format!(r#"{{"optIn":{opt_in}}}"#);
+        block_on(put_featuring(
+            &world.deps(),
+            &world.pubkey,
+            body.as_bytes(),
+            day_at(30) + Duration::seconds(offset),
+        ))
+    };
+
+    // Even a withdrawal of the default false choice must invalidate pending opt-ins.
+    save(false, 0).unwrap();
+    for offset in [-10, 0, 1, 120] {
+        let error = save(true, offset).unwrap_err();
+        assert_eq!(error.status(), 409);
+        assert_eq!(error.code(), "featuring_conflict");
+        assert_eq!(world.progress(day_at(30))["featuringOptIn"], false);
+    }
+    save(true, 121).unwrap();
+    save(true, 121).unwrap();
+    assert_eq!(world.progress(day_at(30))["featuringOptIn"], true);
+    save(false, 121).unwrap();
+    assert_eq!(world.progress(day_at(30))["featuringOptIn"], false);
 }
 
 #[test]

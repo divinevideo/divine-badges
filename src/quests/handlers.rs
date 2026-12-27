@@ -32,6 +32,8 @@ pub enum QuestError {
     NotAppReportable,
     #[error("the account has not finished all 30 quests")]
     NotFinished,
+    #[error("recent withdrawal, wait two minutes and confirm a new opt-in")]
+    FeaturingConflict,
     #[error("the quest service is temporarily unavailable")]
     Unavailable,
 }
@@ -41,7 +43,7 @@ impl QuestError {
         match self {
             Self::InvalidRequest => 400,
             Self::NotFinished => 403,
-            Self::QuestLocked => 409,
+            Self::QuestLocked | Self::FeaturingConflict => 409,
             Self::DeadlinePassed => 410,
             Self::NotAppReportable => 422,
             Self::Unavailable => 503,
@@ -52,6 +54,7 @@ impl QuestError {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::NotFinished => "not_finished",
+            Self::FeaturingConflict => "featuring_conflict",
             Self::QuestLocked => "quest_locked",
             Self::DeadlinePassed => "deadline_passed",
             Self::NotAppReportable => "not_app_reportable",
@@ -188,6 +191,7 @@ pub async fn put_featuring(
     deps: &QuestDeps<'_>,
     pubkey: &str,
     body: &[u8],
+    received_at: DateTime<Utc>,
 ) -> Result<(), QuestError> {
     let choice: FeaturingBody = parse_object(body)?;
     let account = load_quest_account(deps, pubkey)
@@ -204,10 +208,19 @@ pub async fn put_featuring(
     if !is_finished(&completions) {
         return Err(QuestError::NotFinished);
     }
-    deps.repo
-        .set_featuring(pubkey, choice.opt_in)
+    let saved = deps
+        .repo
+        .set_featuring(pubkey, choice.opt_in, received_at)
         .await
-        .map_err(unavailable("featuring write"))
+        .map_err(unavailable("featuring write"))?;
+    match (saved, choice.opt_in) {
+        (true, _) => Ok(()),
+        (false, true) => Err(QuestError::FeaturingConflict),
+        (false, false) => Err(unavailable_because(
+            "featuring withdrawal",
+            "no account updated",
+        )),
+    }
 }
 
 /// Record days unlocked in the stored zone before applying a new zone. A day

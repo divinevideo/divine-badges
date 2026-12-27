@@ -104,12 +104,14 @@ mod wasm_entry {
         let method = req.method().to_string();
         let header = req.headers().get("authorization")?;
         let unauthorized = || quest_error(401, "unauthorized", "invalid NIP-98 authorization");
-        let auth =
-            match verify_nip98_header(header.as_deref(), &method, url.as_str(), chrono::Utc::now())
-            {
-                Ok(auth) => auth,
-                Err(_) => return unauthorized(),
-            };
+        // Capture once before any body or database await. An in-flight opt-in
+        // cannot become a fresh choice just because processing took a while.
+        let received_at = chrono::Utc::now();
+        let auth = match verify_nip98_header(header.as_deref(), &method, url.as_str(), received_at)
+        {
+            Ok(auth) => auth,
+            Err(_) => return unauthorized(),
+        };
         // The report and featuring bodies carry at most two small fields.
         const MAX_QUEST_BODY_BYTES: usize = 8 * 1024;
         let invalid_body = || quest_error(400, "invalid_request", "could not read request body");
@@ -166,7 +168,9 @@ mod wasm_entry {
                 }
             }
             QuestRoute::Reports => post_report(&deps, &pubkey, &body, now).await.map(Some),
-            QuestRoute::Featuring => put_featuring(&deps, &pubkey, &body).await.map(|()| None),
+            QuestRoute::Featuring => put_featuring(&deps, &pubkey, &body, received_at)
+                .await
+                .map(|()| None),
             QuestRoute::NotFound | QuestRoute::MethodNotAllowed => {
                 return quest_error(404, "not_found", "unknown quest route")
             }

@@ -112,6 +112,8 @@ The Worker serves the quest API defined by the contract in divinevideo/divine-mo
 
 Every request is authenticated with NIP-98: the signer is the account. The routes stay off until `QUESTS_ENABLED` is `"true"`. In this first slice, public quests never become done and no quest badges are awarded; see `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
 
+A successful `PUT /featuring` returns 204. A withdrawal takes effect immediately. For the next 120 seconds, including the last second, a new opt-in returns 409 with code `featuring_conflict`. This covers the full NIP-98 clock tolerance across devices. Refresh progress and ask for a new choice after the window. Never retry an opt-in automatically.
+
 The quest tables come from migration `0010_quests.sql`. Apply it to the shared D1 database, as described under Deployment, before merging the change that adds it.
 
 ## Deployment

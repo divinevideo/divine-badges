@@ -56,7 +56,7 @@
   - `load_account(&str) -> Option<QuestAccount>`
   - `insert_account_if_absent(&QuestAccount) -> QuestAccount`, which returns the stored row
   - `update_tz_and_max_day(&str, &str, u8)`
-  - `set_featuring(&str, bool)`
+  - `set_featuring(&str, bool, received_at: DateTime<Utc>)`
   - `load_schedule() -> Vec<ScheduleEntry>`
   - `load_completions(&str) -> Vec<Completion>`
   - `insert_completion_if_absent(&str, &Completion) -> bool`, true when inserted
@@ -172,7 +172,7 @@
   - `fn build_progress(account: &QuestAccount, schedule: &[ScheduleEntry], variant: Variant, completions: &[Completion], today: u8, now: DateTime<Utc>) -> serde_json::Value`
   - `async fn get_progress(deps, pubkey, tz, now) -> Result<Value, QuestError>`
   - `async fn post_report(deps, pubkey, body: &[u8], now) -> Result<Value, QuestError>`
-  - `async fn put_featuring(deps, pubkey, body: &[u8]) -> Result<(), QuestError>`
+  - `async fn put_featuring(deps, pubkey, body: &[u8], received_at: DateTime<Utc>) -> Result<(), QuestError>`
   - `enum QuestError { InvalidRequest, QuestLocked, DeadlinePassed, NotAppReportable, NotFinished, Unavailable }`, with `fn status(&self) -> u16` and `fn code(&self) -> &'static str`
 
 - [ ] **Step 1: Write failing tests.**

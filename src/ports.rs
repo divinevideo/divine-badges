@@ -304,7 +304,14 @@ pub trait QuestRepository {
         max_day: u8,
         unlocks: &[DayUnlock],
     ) -> Result<bool, AppError>;
-    async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError>;
+    /// False when a withdrawal prevents this opt-in. Use the server time
+    /// at NIP-98 verification, independent of the device clock and write time.
+    async fn set_featuring(
+        &self,
+        pubkey: &str,
+        opt_in: bool,
+        received_at: DateTime<Utc>,
+    ) -> Result<bool, AppError>;
     async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError>;
     async fn load_completions(&self, pubkey: &str) -> Result<Vec<Completion>, AppError>;
     /// True when this call wrote the completion.
