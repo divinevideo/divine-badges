@@ -685,6 +685,20 @@ impl BadgePublisher for FakePublisher {
         }
         Ok(event.id.clone())
     }
+
+    async fn publish_multi_award(
+        &self,
+        _badge_coordinate: &str,
+        _winner_pubkeys: &[&str],
+        period_key: &str,
+    ) -> Result<String, AppError> {
+        *self.count.borrow_mut() += 1;
+        self.operations.borrow_mut().push("publish-multi".into());
+        if self.fail_award {
+            return Err(AppError::Relay("award relay unavailable".into()));
+        }
+        Ok(format!("multi-award-{period_key}"))
+    }
 }
 
 #[derive(Default)]

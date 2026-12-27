@@ -302,6 +302,88 @@ fn release_push_notification_sql_only_releases_its_own_claim() {
     assert!(sql.contains("push_notified_at = ?3"));
 }
 
+#[test]
+fn showcase_publications_sql_statements_target_expected_columns() {
+    let migration = include_str!("../migrations/0009_showcase_publications.sql");
+    assert!(migration.contains("CREATE TABLE showcase_publications"));
+    for column in [
+        "showcase_key",
+        "year_definition_event_id",
+        "year_award_event_id",
+        "top10_definition_event_id",
+        "top10_award_event_id",
+        "discord_sent_at",
+        "winner_push_sent_at",
+        "broadcast_push_sent_at",
+        "updated_at",
+    ] {
+        assert!(
+            migration.contains(column),
+            "migration 0009 should define column {column}"
+        );
+    }
+
+    let insert_sql = divine_badges::repository::INSERT_SHOWCASE_PUBLICATION_SQL;
+    assert!(insert_sql.contains("INSERT INTO showcase_publications"));
+    assert!(insert_sql.contains("showcase_key"));
+    assert!(insert_sql.contains("ON CONFLICT(showcase_key) DO NOTHING"));
+
+    let select_sql = divine_badges::repository::SELECT_SHOWCASE_PUBLICATION_SQL;
+    assert!(select_sql.contains("FROM showcase_publications"));
+    assert!(select_sql.contains("WHERE showcase_key = ?1"));
+    for column in [
+        "showcase_key",
+        "year_definition_event_id",
+        "year_award_event_id",
+        "top10_definition_event_id",
+        "top10_award_event_id",
+        "discord_sent_at",
+        "winner_push_sent_at",
+        "broadcast_push_sent_at",
+    ] {
+        assert!(
+            select_sql.contains(column),
+            "SELECT_SHOWCASE_PUBLICATION_SQL should select {column}"
+        );
+    }
+
+    for (sql, column) in [
+        (
+            divine_badges::repository::RECORD_SHOWCASE_YEAR_DEFINITION_SQL,
+            "year_definition_event_id",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_YEAR_AWARD_SQL,
+            "year_award_event_id",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_TOP10_DEFINITION_SQL,
+            "top10_definition_event_id",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_TOP10_AWARD_SQL,
+            "top10_award_event_id",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_DISCORD_SENT_SQL,
+            "discord_sent_at",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_WINNER_PUSH_SENT_SQL,
+            "winner_push_sent_at",
+        ),
+        (
+            divine_badges::repository::RECORD_SHOWCASE_BROADCAST_PUSH_SENT_SQL,
+            "broadcast_push_sent_at",
+        ),
+    ] {
+        assert!(sql.contains("UPDATE showcase_publications"));
+        assert!(sql.contains(&format!("{column} = ?1")));
+        assert!(sql.contains("WHERE showcase_key = ?3"));
+        assert!(sql.contains(&format!("{column} IS NULL")));
+    }
+}
+
 fn complete_award_run() -> AwardRun {
     let mut run = AwardRun::pending("diviner-of-the-day", "2026-08-21", "day");
     run.winner_pubkey = Some("winner-pubkey".into());

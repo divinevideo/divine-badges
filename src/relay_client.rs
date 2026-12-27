@@ -13,8 +13,9 @@ mod wasm_client {
     use crate::awards::AwardDefinition;
     use crate::error::AppError;
     use crate::nostr::{
-        build_auth_event, build_badge_award_event, build_badge_definition_event, CrateNostrSigner,
-        DefinitionPublishResult, NostrSigner, SignedNostrEvent, UnsignedNostrEvent,
+        build_auth_event, build_badge_award_event, build_badge_definition_event,
+        build_multi_badge_award_event, CrateNostrSigner, DefinitionPublishResult, NostrSigner,
+        SignedNostrEvent, UnsignedNostrEvent,
     };
     use crate::ports::BadgePublisher;
 
@@ -167,6 +168,19 @@ mod wasm_client {
             event: &SignedNostrEvent,
         ) -> Result<String, AppError> {
             self.publish_signed_event(event.clone()).await
+        }
+
+        async fn publish_multi_award(
+            &self,
+            badge_coordinate: &str,
+            winner_pubkeys: &[&str],
+            period_key: &str,
+        ) -> Result<String, AppError> {
+            let unsigned =
+                build_multi_badge_award_event(badge_coordinate, winner_pubkeys, period_key)
+                    .map_err(AppError::Relay)?;
+            let signed = self.signer.sign(&unsigned).map_err(AppError::Relay)?;
+            self.publish_signed_event(signed).await
         }
     }
 

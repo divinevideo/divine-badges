@@ -6,13 +6,18 @@ mod wasm_entry {
     use crate::config::{binding_string, AppConfig};
     use crate::discord::WasmDiscordClient;
     use crate::divine_api::{WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient};
-    use crate::engagement::EngagementCampaignClient;
+    use crate::engagement::{EngagementCampaignClient, NoopCampaignClient, WasmCampaignClient};
+    use crate::error::AppError;
     use crate::landing_page::{build_view, render_page};
     use crate::nip19::encode_npub;
+    use crate::nostr::{CrateNostrSigner, NostrSigner};
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
     use crate::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
     use crate::relay_client::WasmRelayClient;
     use crate::repository::D1AwardRepository;
+    use crate::showcase_2026::{embedded_showcase_2026, ShowcaseStatus};
+    use crate::showcase_page::render_showcase_2026_page;
+    use crate::showcase_publish::publish_showcase_2026;
     use crate::use_cases::run_award_tick;
 
     #[worker::event(fetch, respond_with_errors)]
@@ -22,7 +27,12 @@ mod wasm_entry {
         match (method, classify_public_route(path.as_str())) {
             (Method::Get, PublicRouteMatch::LandingPage) => serve_landing_page(env).await,
             (Method::Get, PublicRouteMatch::Health) => Response::ok("ok"),
-            (Method::Get, PublicRouteMatch::Avatar) => serve_avatar(),
+            (Method::Get, PublicRouteMatch::Avatar) => serve_png(AVATAR_PNG),
+            (Method::Get, PublicRouteMatch::Showcase2026) => serve_showcase_2026(env).await,
+            (Method::Get, PublicRouteMatch::BadgeArtworkYear2026) => serve_png(BADGE_YEAR_2026_PNG),
+            (Method::Get, PublicRouteMatch::BadgeArtworkTop10_2026) => {
+                serve_png(BADGE_TOP_10_2026_PNG)
+            }
             (Method::Get, PublicRouteMatch::MePage) => serve_me(),
             (Method::Get, PublicRouteMatch::NewPage) => serve_html_page(NEW_PAGE),
             (Method::Get, PublicRouteMatch::ProfilePage) => serve_html_page(PROFILE_PAGE),
@@ -36,6 +46,9 @@ mod wasm_entry {
             (Method::Get, PublicRouteMatch::AppAsset(asset)) => serve_app_asset(asset),
             (Method::Post, _) if path == "/admin/publish-profile" => {
                 publish_profile(req, env).await
+            }
+            (Method::Post, _) if path == "/admin/publish-showcase-2026" => {
+                publish_showcase_2026_route(req, env).await
             }
             _ => Response::error("Not Found", 404),
         }
@@ -89,6 +102,10 @@ mod wasm_entry {
     }
 
     const AVATAR_PNG: &[u8] = include_bytes!("../assets/avatar.png");
+    const BADGE_YEAR_2026_PNG: &[u8] =
+        include_bytes!("../assets/badges/diviner-of-the-year-2026.png");
+    const BADGE_TOP_10_2026_PNG: &[u8] = include_bytes!("../assets/badges/top-10-diviner-2026.png");
+    const SHOWCASE_2026_PUBLIC_URL: &str = "https://badges.divine.video/2026";
     const ME_PAGE: &str = include_str!("../assets/me.html");
     const PROFILE_PAGE: &str = include_str!("../assets/profile.html");
     const BADGE_PAGE: &str = include_str!("../assets/badge.html");
@@ -120,13 +137,29 @@ mod wasm_entry {
     const APP_VIEWS_PROFILE_JS: &str = include_str!("../assets/app/views/profile.js");
     const APP_VIEWS_RELAYS_JS: &str = include_str!("../assets/app/views/relays.js");
 
-    fn serve_avatar() -> worker::Result<Response> {
-        let mut response = Response::from_bytes(AVATAR_PNG.to_vec())?;
+    fn serve_png(bytes: &[u8]) -> worker::Result<Response> {
+        let mut response = Response::from_bytes(bytes.to_vec())?;
         response.headers_mut().set("content-type", "image/png")?;
         response
             .headers_mut()
             .set("cache-control", "public, max-age=86400, immutable")?;
         Ok(response)
+    }
+
+    async fn serve_showcase_2026(env: Env) -> worker::Result<Response> {
+        let snapshot = match embedded_showcase_2026() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let issuer_pubkey = binding_string(&env, "NOSTR_ISSUER_NSEC")
+            .ok()
+            .and_then(|nsec| CrateNostrSigner::from_nsec(&nsec).ok())
+            .map(|signer| signer.public_key());
+        let html =
+            render_showcase_2026_page(&snapshot, issuer_pubkey.as_deref(), &creator_base_url);
+        serve_html_page(&html)
     }
 
     fn serve_me() -> worker::Result<Response> {
@@ -240,6 +273,132 @@ mod wasm_entry {
                 Ok(response)
             }
             Err(error) => Response::error(error.to_string(), 502),
+        }
+    }
+
+    async fn publish_showcase_2026_route(req: Request, env: Env) -> worker::Result<Response> {
+        let expected = match binding_string(&env, "ADMIN_TOKEN") {
+            Ok(value) => value,
+            Err(_) => return Response::error("admin token not configured", 500),
+        };
+        let presented = req
+            .headers()
+            .get("authorization")
+            .ok()
+            .flatten()
+            .and_then(|value| value.strip_prefix("Bearer ").map(|s| s.to_string()))
+            .unwrap_or_default();
+        if presented.is_empty() || !constant_time_eq(presented.as_bytes(), expected.as_bytes()) {
+            return Response::error("unauthorized", 401);
+        }
+
+        let dry_run = req
+            .url()
+            .ok()
+            .map(|url| {
+                url.query_pairs()
+                    .any(|(key, value)| key == "dry_run" && matches!(value.as_ref(), "1" | "true"))
+            })
+            .unwrap_or(false);
+
+        let snapshot = match embedded_showcase_2026() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+
+        if !dry_run && snapshot.status != ShowcaseStatus::Final {
+            return Response::error(
+                "cannot publish 2026 showcase while snapshot status is preview",
+                409,
+            );
+        }
+
+        let nsec = match binding_string(&env, "NOSTR_ISSUER_NSEC") {
+            Ok(value) => value,
+            Err(_) => return Response::error("issuer nsec not configured", 500),
+        };
+        let relay_url = binding_string(&env, "DIVINE_RELAY_URL")
+            .unwrap_or_else(|_| "wss://relay.divine.video".into());
+        let publisher = match WasmRelayClient::new(relay_url, &nsec) {
+            Ok(client) => client,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+        let issuer_pubkey = publisher.public_key();
+
+        let discord_webhook_url = match binding_string(&env, "DISCORD_WEBHOOK_URL") {
+            Ok(value) => value,
+            Err(_) if dry_run => String::new(),
+            Err(_) => return Response::error("discord webhook url not configured", 500),
+        };
+        let discord = WasmDiscordClient::new(discord_webhook_url);
+
+        let (engagement_enabled, campaigns) = engagement_client_from_env(&env);
+        let database = env.d1("DB")?;
+        let repository = D1AwardRepository::new(database);
+        let clock = SystemClock;
+
+        match publish_showcase_2026(
+            &snapshot,
+            &issuer_pubkey,
+            dry_run,
+            SHOWCASE_2026_PUBLIC_URL,
+            engagement_enabled,
+            &clock,
+            &repository,
+            &publisher,
+            &discord,
+            &campaigns,
+        )
+        .await
+        {
+            Ok(outcome) => {
+                let body = match serde_json::to_string(&outcome) {
+                    Ok(body) => body,
+                    Err(error) => return Response::error(error.to_string(), 500),
+                };
+                let mut response = Response::ok(body)?;
+                response
+                    .headers_mut()
+                    .set("content-type", "application/json")?;
+                response
+                    .headers_mut()
+                    .set("cache-control", "no-store, max-age=0")?;
+                Ok(response)
+            }
+            Err(error) => {
+                let status = match error {
+                    AppError::Config(_) | AppError::Repository(_) => 500,
+                    _ => 502,
+                };
+                Response::error(error.to_string(), status)
+            }
+        }
+    }
+
+    fn optional_nonempty_binding(env: &Env, name: &str) -> Option<String> {
+        binding_string(env, name)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    }
+
+    fn engagement_client_from_env(env: &Env) -> (bool, EngagementCampaignClient) {
+        match (
+            optional_nonempty_binding(env, "ENGAGEMENT_API_BASE_URL"),
+            optional_nonempty_binding(env, "ENGAGEMENT_ACCESS_CLIENT_ID"),
+            optional_nonempty_binding(env, "ENGAGEMENT_ACCESS_CLIENT_SECRET"),
+        ) {
+            (Some(base_url), Some(client_id), Some(client_secret)) => (
+                true,
+                EngagementCampaignClient::Active(Box::new(WasmCampaignClient::new(
+                    base_url,
+                    client_id,
+                    client_secret,
+                ))),
+            ),
+            _ => (
+                false,
+                EngagementCampaignClient::Disabled(NoopCampaignClient),
+            ),
         }
     }
 

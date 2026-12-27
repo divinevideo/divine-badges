@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 use crate::awards::AwardDefinition;
 use crate::engagement::AutomatedCampaign;
@@ -147,6 +148,73 @@ pub trait CreatorPeriodStatsClient {
     ) -> Result<crate::digest::CreatorPeriodStatsResponse, AppError>;
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowcasePublicationRecord {
+    pub showcase_key: String,
+    pub year_definition_event_id: Option<String>,
+    pub year_award_event_id: Option<String>,
+    pub top10_definition_event_id: Option<String>,
+    pub top10_award_event_id: Option<String>,
+    pub discord_sent_at: Option<String>,
+    pub winner_push_sent_at: Option<String>,
+    pub broadcast_push_sent_at: Option<String>,
+}
+
+#[async_trait(?Send)]
+pub trait ShowcaseRepository {
+    async fn load_or_create_publication(
+        &self,
+        showcase_key: &str,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
+
+    async fn record_year_definition(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_year_award(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_top10_definition(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_top10_award(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_discord_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_winner_push_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_broadcast_push_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+}
+
 #[async_trait(?Send)]
 pub trait BadgePublisher {
     async fn publish_definition(
@@ -164,6 +232,13 @@ pub trait BadgePublisher {
     ) -> Result<SignedNostrEvent, AppError>;
 
     async fn publish_prepared_award(&self, event: &SignedNostrEvent) -> Result<String, AppError>;
+
+    async fn publish_multi_award(
+        &self,
+        badge_coordinate: &str,
+        winner_pubkeys: &[&str],
+        period_key: &str,
+    ) -> Result<String, AppError>;
 }
 
 #[async_trait(?Send)]
