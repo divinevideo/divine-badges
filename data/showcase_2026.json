@@ -25,9 +25,27 @@
       "weekly_wins": 11,
       "monthly_wins": 4,
       "top_video": {
-        "event_id": "76692c2938a608d96f3e581c4c8dedbd39304b39b9ef97e2966d17d985a3d753",
-        "title": "Thank you Divine Team!"
-      }
+        "event_id": "eee071679240ed0cec08a21e57a4da83a0a7afe81009e305227dea5672bca50d",
+        "title": "How to use Divine",
+        "thumbnail": "https://media.divine.video/3f89fe85ce40acee67099992af2aee7da04a66d8038854d8e5b7cb85bebd433c"
+      },
+      "top_videos": [
+        {
+          "event_id": "eee071679240ed0cec08a21e57a4da83a0a7afe81009e305227dea5672bca50d",
+          "title": "How to use Divine",
+          "thumbnail": "https://media.divine.video/3f89fe85ce40acee67099992af2aee7da04a66d8038854d8e5b7cb85bebd433c"
+        },
+        {
+          "event_id": "519de32071d71bb2ab8b71a07e03eb9a256b6a59f9b08877b156c80966d5c320",
+          "title": "A love story",
+          "thumbnail": "https://media.divine.video/6ce24ee4f74847e8ebc6c649edfe54aa902b3f13d5022b7f3608a251c9751e78"
+        },
+        {
+          "event_id": "8a4a2d77c89461098b6763859550f55ab2e2fc100de651e6960ea02daab8ebbe",
+          "title": "That old vine energy",
+          "thumbnail": "https://media.divine.video/c13bc048534d767297aa947d3cec566f5539a7cc3a5097cf7cb45581085538ac"
+        }
+      ]
     },
     {
       "rank": 2,
@@ -50,8 +68,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "55b78a388bb0aa3ac47156c103fc0744bcde6e9fd6c966c1f28addec226a4b51",
-        "title": "Showin’ Off Cool Moves I Learned In Gun Safety Class"
-      }
+        "title": "Showin’ Off Cool Moves I Learned In Gun Safety Class",
+        "thumbnail": "https://media.divine.video/5e144010799a5fe52a9458a0ee1caf0684734c5b7bcf2f11b0237e8266f5b39c"
+      },
+      "top_videos": [
+        {
+          "event_id": "55b78a388bb0aa3ac47156c103fc0744bcde6e9fd6c966c1f28addec226a4b51",
+          "title": "Showin’ Off Cool Moves I Learned In Gun Safety Class",
+          "thumbnail": "https://media.divine.video/5e144010799a5fe52a9458a0ee1caf0684734c5b7bcf2f11b0237e8266f5b39c"
+        },
+        {
+          "event_id": "8be7d0b6cc304fe921ed2caef56bfdb6f1f3a176163a88f7e80b70de55877e7a",
+          "title": "Self Portrait In A Sponsored Ad",
+          "thumbnail": "https://media.divine.video/97ff0be6632fa3026e40c1de0a489940ce0a85463d03656687d7101a8eb36ebb"
+        },
+        {
+          "event_id": "83dfb333c1f8e91a101507fbfadafb8f2260fad874a413417e40ea260091ea3b",
+          "title": "“Cooking For One w/ Larry Jenkins”",
+          "thumbnail": "https://media.divine.video/5983b568ea3dd5815beff6eadc6ffd90e4fed706254c0ceaa6a33b5f44ade74a"
+        }
+      ]
     },
     {
       "rank": 3,
@@ -74,8 +110,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "808dd43568b83250734ebeec5befc137f3505210434ec7512294d9b77408e6f1",
-        "title": "muh car gyatted lockt at werq"
-      }
+        "title": "muh car gyatted lockt at werq",
+        "thumbnail": "https://media.divine.video/909f761e2662a2d4a6fb36e3f9a127650692d23528495a1a062759986c483a81"
+      },
+      "top_videos": [
+        {
+          "event_id": "808dd43568b83250734ebeec5befc137f3505210434ec7512294d9b77408e6f1",
+          "title": "muh car gyatted lockt at werq",
+          "thumbnail": "https://media.divine.video/909f761e2662a2d4a6fb36e3f9a127650692d23528495a1a062759986c483a81"
+        },
+        {
+          "event_id": "a4f52ce2c0ce9bacd0454e1d8898adc914cb21caa52097c6febb52d5845ff264",
+          "title": "valumarket giving backrooms",
+          "thumbnail": "https://media.divine.video/1b5fc0904d7c1e6ff6e9a4c16c4bfe912d7ddc33dd4c469d3ea29e7c29ed2403"
+        },
+        {
+          "event_id": "81fe9dfac993a2fa4ff64b4ddba46204ed1d850b5b6e63404a4b6d580f868134",
+          "title": "SLOPtv ⚠️ serious concerns & moisturizing pleasure",
+          "thumbnail": "https://media.divine.video/77cbb33958592488e6932c47b6737c9617b8c57bacdaf29a9044be3c815be877"
+        }
+      ]
     },
     {
       "rank": 4,
@@ -98,8 +152,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "cbd9a62e30857c904de61339609277f8baab919145c77ac47e46542c189fd0f0",
-        "title": "TBH"
-      }
+        "title": "TBH",
+        "thumbnail": "https://media.divine.video/b2f8b377c36c2baea55e81f97836d3e88672cf4e496cff101d69038596a76031"
+      },
+      "top_videos": [
+        {
+          "event_id": "cbd9a62e30857c904de61339609277f8baab919145c77ac47e46542c189fd0f0",
+          "title": "TBH",
+          "thumbnail": "https://media.divine.video/b2f8b377c36c2baea55e81f97836d3e88672cf4e496cff101d69038596a76031"
+        },
+        {
+          "event_id": "1e231a9dc4a729ab81a620553f057bb0a0a217fc48e1eee06c9197bfec498613",
+          "title": "Sup?",
+          "thumbnail": "https://media.divine.video/c9e392cf3c1a92569f0ac0651d900adc4039b64f5ff93feef92b4a5672e3315f"
+        },
+        {
+          "event_id": "0be1cfdc890de984f6d8e6125f4ed733144efcc0f89a6b53f61f3a3c1558ad6b",
+          "title": "I also got ketchup in my eye.",
+          "thumbnail": "https://media.divine.video/2052c20e327951836a00793b79778d4a62c826f543ff2e9a5b8b37542cb143d3"
+        }
+      ]
     },
     {
       "rank": 5,
@@ -121,9 +193,27 @@
       "weekly_wins": 0,
       "monthly_wins": 0,
       "top_video": {
-        "event_id": "239be071a21c057ebabf61ec7e947b12d6634e8a5a49326e023fc7701f916f19",
-        "title": "#LNICHorribleDates w/MARLINSMASH"
-      }
+        "event_id": "1d974c13b535175aebf09015156ab45f83069673a816c4ec2f8518e85627153e",
+        "title": "Betrayal Sucks",
+        "thumbnail": "https://media.divine.video/f56ea564a9c4c162965994bff541be8b19ed7685e9059e4d33b7bd763dbf749e"
+      },
+      "top_videos": [
+        {
+          "event_id": "1d974c13b535175aebf09015156ab45f83069673a816c4ec2f8518e85627153e",
+          "title": "Betrayal Sucks",
+          "thumbnail": "https://media.divine.video/f56ea564a9c4c162965994bff541be8b19ed7685e9059e4d33b7bd763dbf749e"
+        },
+        {
+          "event_id": "8e6aa686baecfde5d4e6f2a4665b36397a991107387de9614f415d650a12c294",
+          "title": "The long way🌽",
+          "thumbnail": "https://media.divine.video/f75f74167cbc4231788e845373b91c74e735d8c01aa3e70c86404d54fee0d302"
+        },
+        {
+          "event_id": "cd623ff7899a2c3e9a6221b1d2ce90632e321534252d31e8f282df1be3fc0f73",
+          "title": "🍊",
+          "thumbnail": "https://media.divine.video/8474cd1ee97fab934e5f412e080c69b27ae784b857293770d984616b4bc7e348"
+        }
+      ]
     },
     {
       "rank": 6,
@@ -146,8 +236,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "0c674233540ac3526d693599b9ed9f51dc9af9f331e2ec87bf26a844665b9335",
-        "title": "Cyberinsecurity(truck)"
-      }
+        "title": "Cyberinsecurity(truck)",
+        "thumbnail": "https://media.divine.video/622bf4be93d9750e8db5513bbac2e4b982c52d27cabf535e927e98253e56adf0"
+      },
+      "top_videos": [
+        {
+          "event_id": "0c674233540ac3526d693599b9ed9f51dc9af9f331e2ec87bf26a844665b9335",
+          "title": "Cyberinsecurity(truck)",
+          "thumbnail": "https://media.divine.video/622bf4be93d9750e8db5513bbac2e4b982c52d27cabf535e927e98253e56adf0"
+        },
+        {
+          "event_id": "865ce159f50437157fb3b3c05ba548540de965bcf3409d0a51a614e9a3cea9f1",
+          "title": "Mundai",
+          "thumbnail": "https://media.divine.video/43c01903553f74af296090f53fdad596ae146aef2985e998d7b2b73c3d32df2c"
+        },
+        {
+          "event_id": "80dee9b6361818dbb7032d42e5703ce40163daec5340ce6b35a648404b44e746",
+          "title": "",
+          "thumbnail": "https://media.divine.video/708f55f66a4c4a34c29548a3beb618c0b9a1dc3052e78250bed40fd717e8e635"
+        }
+      ]
     },
     {
       "rank": 7,
@@ -169,9 +277,27 @@
       "weekly_wins": 0,
       "monthly_wins": 0,
       "top_video": {
-        "event_id": "3d02129798f09f40dd8fd3d5401d59b30cb9885b7bc874d6875da89ec0375764",
-        "title": "ORDER TODAY!"
-      }
+        "event_id": "0cf7903c04164dee09550767dd042939e61bd5604a818f33321a515d8406570e",
+        "title": "My Boy Tinnitus",
+        "thumbnail": "https://media.divine.video/b4fb6811b701a63c275b410fbabfb4531f7f86945b5030783c51138243e9e3a7"
+      },
+      "top_videos": [
+        {
+          "event_id": "0cf7903c04164dee09550767dd042939e61bd5604a818f33321a515d8406570e",
+          "title": "My Boy Tinnitus",
+          "thumbnail": "https://media.divine.video/b4fb6811b701a63c275b410fbabfb4531f7f86945b5030783c51138243e9e3a7"
+        },
+        {
+          "event_id": "904df9b11bbd55f064302afec1f84e780dc582ebd36760278fc7c81472d761b1",
+          "title": "What is he thinking?",
+          "thumbnail": "https://media.divine.video/9afedb4e4c5f244a123c84970fd94b47821546fb93b4aab0665c4a1cfde9fc5e"
+        },
+        {
+          "event_id": "3d02129798f09f40dd8fd3d5401d59b30cb9885b7bc874d6875da89ec0375764",
+          "title": "ORDER TODAY!",
+          "thumbnail": "https://media.divine.video/74e5e96b5b758af110b663010cacc07daec8fb472d23a510e169f3e83b17ee41"
+        }
+      ]
     },
     {
       "rank": 8,
@@ -194,8 +320,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "46b289a7bce5e4f72930875a8640faca8a92a63e4b74944602091d70307fa685",
-        "title": "#LNICPublicAccess #LNIC"
-      }
+        "title": "#LNICPublicAccess #LNIC",
+        "thumbnail": "https://media.divine.video/f111555f6f2673a12e879f936396d285e621a246094534434a4c9a5e360a41b4"
+      },
+      "top_videos": [
+        {
+          "event_id": "46b289a7bce5e4f72930875a8640faca8a92a63e4b74944602091d70307fa685",
+          "title": "#LNICPublicAccess #LNIC",
+          "thumbnail": "https://media.divine.video/f111555f6f2673a12e879f936396d285e621a246094534434a4c9a5e360a41b4"
+        },
+        {
+          "event_id": "989f9c3ee800905b0cc3f976adbcfb626e9721ff0c34ed847117f8b0235b21de",
+          "title": "It is time. 🐟",
+          "thumbnail": "https://media.divine.video/20964e856c341851bea4c2a968a455f28d704d9c8d5fdac5ca7a439d414f2547"
+        },
+        {
+          "event_id": "95685717e0c8a34f122d6a65efdbee2330e0a049567d95deb25cbd551ea6f3d2",
+          "title": "Just messing around. #draftdump #sundayfunday",
+          "thumbnail": "https://media.divine.video/28a42a7271fd6b7397f673b3e9460a1d3da4f7daa2f9bbca7c077149b7b80b31"
+        }
+      ]
     },
     {
       "rank": 9,
@@ -218,8 +362,26 @@
       "monthly_wins": 0,
       "top_video": {
         "event_id": "f5e2d734b8e75c63841f5101b91a06928d6bf5e7bc74a3d0af5f32b41434707e",
-        "title": "squabble up"
-      }
+        "title": "squabble up",
+        "thumbnail": "https://media.divine.video/4be0e07c7e5550ded213b1bd317de8842b91e6723021ededb269612f7bb932b7"
+      },
+      "top_videos": [
+        {
+          "event_id": "f5e2d734b8e75c63841f5101b91a06928d6bf5e7bc74a3d0af5f32b41434707e",
+          "title": "squabble up",
+          "thumbnail": "https://media.divine.video/4be0e07c7e5550ded213b1bd317de8842b91e6723021ededb269612f7bb932b7"
+        },
+        {
+          "event_id": "162b538fd58de4a3fab99958b5fa409e67cc20f4ba68670bc2bec2bcd6346040",
+          "title": "On a Roll (Until You're Not)",
+          "thumbnail": "https://media.divine.video/721d2ab282cd415bac4d3fb71cd2b49f3195adba114669ba2a960899d3ccc803"
+        },
+        {
+          "event_id": "6c55ae07c6340c132b4c3557b6465ab3cba166ce8ec1f7244849730bff0bcdd2",
+          "title": "The OG’s are coming…",
+          "thumbnail": "https://media.divine.video/50ca612ef12ab48a8f1ca7a6387ace637b7d6d82cbe44d8a9162e8d3616344e7"
+        }
+      ]
     },
     {
       "rank": 10,
@@ -241,9 +403,27 @@
       "weekly_wins": 1,
       "monthly_wins": 0,
       "top_video": {
-        "event_id": "7cc5f3142ce2666f64d85f61069133aa8f695ee03663240b80510b14323410c8",
-        "title": "A stair sponsor, I’m in!"
-      }
+        "event_id": "3fbcb1e8b586e4f5b440bd2d715e85426572adb27185b2140d8330a36a37e5ce",
+        "title": "P A N T S",
+        "thumbnail": "https://media.divine.video/ef9c43341d86489a209e2d8d31b60767377d349666c9d1f60e1c84ef1b5843c9"
+      },
+      "top_videos": [
+        {
+          "event_id": "3fbcb1e8b586e4f5b440bd2d715e85426572adb27185b2140d8330a36a37e5ce",
+          "title": "P A N T S",
+          "thumbnail": "https://media.divine.video/ef9c43341d86489a209e2d8d31b60767377d349666c9d1f60e1c84ef1b5843c9"
+        },
+        {
+          "event_id": "431a6d1ffdd79ceae731bfcdd093895a5f33e3be1f4da0f9728f4e1d385ca511",
+          "title": "The lungs  Lesson 1,  Mrs.Peon",
+          "thumbnail": "https://media.divine.video/3146dffd9c32d63d00a54837b192bd0a24b2034478b680eed1a632b295334e9f"
+        },
+        {
+          "event_id": "66a8a8fa80d4e9b734c38e86fa8ff82957dc749d263bf26b7bee4a0f0e439d29",
+          "title": "Morning spin",
+          "thumbnail": "https://media.divine.video/9791ffff86c1cac225d24d536d3112b1aceffd3f8ba9f524e792d2eec0ad7e86"
+        }
+      ]
     }
   ]
 }

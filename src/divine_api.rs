@@ -1,10 +1,30 @@
+use std::collections::HashSet;
+
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use k256::schnorr::VerifyingKey;
+use serde::Deserialize;
 use url::Url;
 
 use crate::digest::CreatorPeriodStatsResponse;
 use crate::error::AppError;
 use crate::models::{DivinerCandidate, DivinerCandidatesResponse};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeriodVideoThumb {
+    pub event_id: String,
+    pub title: String,
+    pub thumbnail: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawPeriodVideo {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    thumbnail: String,
+}
 
 const MIN_CANDIDATE_WINDOW: usize = 1;
 const MAX_CANDIDATE_WINDOW: usize = 100;
@@ -210,20 +230,87 @@ pub fn parse_creator_period_stats_response(
     serde_json::from_value(value).map_err(|err| AppError::Api(err.to_string()))
 }
 
+pub fn build_period_top_videos_url(
+    base_url: &str,
+    author_pubkey: &str,
+    after_ts: i64,
+    until_ts: i64,
+    limit: usize,
+) -> Result<Url, AppError> {
+    let mut url = Url::parse(base_url).map_err(|err| AppError::Api(err.to_string()))?;
+    url.set_path("/api/videos");
+    url.query_pairs_mut()
+        .append_pair("author", author_pubkey)
+        .append_pair("after", &after_ts.to_string())
+        .append_pair("until", &until_ts.to_string())
+        .append_pair("sort", "engagement")
+        .append_pair("limit", &limit.to_string());
+    Ok(url)
+}
+
+pub fn parse_period_top_videos_response(
+    body: &str,
+    limit: usize,
+) -> Result<Vec<PeriodVideoThumb>, AppError> {
+    let raw: Vec<RawPeriodVideo> =
+        serde_json::from_str(body).map_err(|err| AppError::Api(err.to_string()))?;
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for item in raw {
+        if out.len() >= limit {
+            break;
+        }
+        let event_id = item.id.trim().to_ascii_lowercase();
+        if event_id.len() != 64
+            || !event_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            continue;
+        }
+        let thumbnail = item.thumbnail.trim();
+        if !is_safe_https_thumbnail(thumbnail) {
+            continue;
+        }
+        if seen.insert(event_id.clone()) {
+            out.push(PeriodVideoThumb {
+                event_id,
+                title: item.title.trim().to_string(),
+                thumbnail: thumbnail.to_string(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn is_safe_https_thumbnail(value: &str) -> bool {
+    if value.is_empty() || value.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(value) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.host_str().is_some()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm_clients {
     use async_trait::async_trait;
-    use chrono::{DateTime, Utc};
-    use worker::Fetch;
+    use chrono::{DateTime, Duration, Utc};
+    use futures::future::{select, Either};
+    use worker::{AbortController, Delay, Fetch, Request};
 
     use crate::error::AppError;
     use crate::models::DivinerCandidate;
-    use crate::ports::{CreatorPeriodStatsClient, DivinerCandidatesClient};
+    use crate::ports::{CreatorPeriodStatsClient, DivinerCandidatesClient, PeriodTopVideosClient};
 
     use super::{
-        build_creator_period_stats_url, build_diviner_candidates_url,
+        build_creator_period_stats_url, build_diviner_candidates_url, build_period_top_videos_url,
         candidates_from_http_response, ensure_successful_candidates_status,
-        parse_creator_period_stats_response,
+        parse_creator_period_stats_response, parse_period_top_videos_response, PeriodVideoThumb,
     };
 
     #[derive(Debug, Clone)]
@@ -299,7 +386,114 @@ mod wasm_clients {
             parse_creator_period_stats_response(&body)
         }
     }
+
+    const PERIOD_VIDEO_FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+    /// Best-effort client that fetches a creator's top engaged videos for a closed
+    /// period (falling back to the 30-day active window when fewer than `limit`
+    /// videos were published inside that exact day/week/month).
+    #[derive(Debug, Clone)]
+    pub struct WasmPeriodTopVideosClient {
+        base_url: String,
+    }
+
+    impl WasmPeriodTopVideosClient {
+        pub fn new(base_url: String) -> Self {
+            Self { base_url }
+        }
+
+        async fn fetch_range(
+            &self,
+            author_pubkey: &str,
+            after_ts: i64,
+            until_ts: i64,
+            limit: usize,
+        ) -> Result<Vec<PeriodVideoThumb>, AppError> {
+            let url = build_period_top_videos_url(
+                &self.base_url,
+                author_pubkey,
+                after_ts,
+                until_ts,
+                limit,
+            )?;
+            let request = Request::new(url.as_str(), worker::Method::Get)
+                .map_err(|err| AppError::Api(err.to_string()))?;
+            let controller = AbortController::default();
+            let signal = controller.signal();
+            let fetch_request = Fetch::Request(request);
+            let fetch = fetch_request.send_with_signal(&signal);
+            let delay = Delay::from(PERIOD_VIDEO_FETCH_TIMEOUT);
+            futures::pin_mut!(fetch, delay);
+            let mut response = match select(fetch, delay).await {
+                Either::Left((response, _)) => {
+                    response.map_err(|err| AppError::Api(err.to_string()))?
+                }
+                Either::Right(((), _)) => {
+                    controller.abort();
+                    return Err(AppError::Api("period top videos request timed out".into()));
+                }
+            };
+            let status_code = response.status_code();
+            if !(200..300).contains(&status_code) {
+                return Err(AppError::Api(format!(
+                    "period top videos request failed with {status_code}"
+                )));
+            }
+            let body = response
+                .text()
+                .await
+                .map_err(|err| AppError::Api(err.to_string()))?;
+            parse_period_top_videos_response(&body, limit)
+        }
+    }
+
+    #[async_trait(?Send)]
+    impl PeriodTopVideosClient for WasmPeriodTopVideosClient {
+        async fn top_videos_for_period(
+            &self,
+            author_pubkey: &str,
+            start: DateTime<Utc>,
+            end: DateTime<Utc>,
+            limit: usize,
+        ) -> Result<Vec<PeriodVideoThumb>, AppError> {
+            if limit == 0 {
+                return Ok(Vec::new());
+            }
+            let until_ts = end.timestamp().saturating_sub(1);
+            let mut videos = self
+                .fetch_range(author_pubkey, start.timestamp(), until_ts, limit)
+                .await
+                .unwrap_or_default();
+
+            if videos.len() < limit {
+                if let Some(fallback_start) = end.checked_sub_signed(Duration::days(30)) {
+                    if fallback_start < start {
+                        if let Ok(extra) = self
+                            .fetch_range(author_pubkey, fallback_start.timestamp(), until_ts, limit)
+                            .await
+                        {
+                            for candidate in extra {
+                                if videos.len() >= limit {
+                                    break;
+                                }
+                                if !videos
+                                    .iter()
+                                    .any(|existing| existing.event_id == candidate.event_id)
+                                {
+                                    videos.push(candidate);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Ok(videos)
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wasm_clients::{WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient};
+pub use wasm_clients::{
+    WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient, WasmPeriodTopVideosClient,
+};

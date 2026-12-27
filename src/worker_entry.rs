@@ -5,10 +5,12 @@ mod wasm_entry {
     use crate::clock::{Clock, SystemClock};
     use crate::config::{binding_string, AppConfig};
     use crate::discord::WasmDiscordClient;
-    use crate::divine_api::{WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient};
+    use crate::divine_api::{
+        WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient, WasmPeriodTopVideosClient,
+    };
     use crate::engagement::{EngagementCampaignClient, NoopCampaignClient, WasmCampaignClient};
     use crate::error::AppError;
-    use crate::landing_page::{build_view, render_page};
+    use crate::landing_page::{build_view_with_videos, render_page_with_showcase_2026};
     use crate::nip19::encode_npub;
     use crate::nostr::{CrateNostrSigner, NostrSigner};
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
@@ -28,10 +30,12 @@ mod wasm_entry {
             (Method::Get, PublicRouteMatch::LandingPage) => serve_landing_page(env).await,
             (Method::Get, PublicRouteMatch::Health) => Response::ok("ok"),
             (Method::Get, PublicRouteMatch::Avatar) => serve_png(AVATAR_PNG),
-            (Method::Get, PublicRouteMatch::Showcase2026) => serve_showcase_2026(env).await,
-            (Method::Get, PublicRouteMatch::BadgeArtworkYear2026) => serve_png(BADGE_YEAR_2026_PNG),
+            (Method::Get, PublicRouteMatch::Showcase2026) => serve_showcase_2026(req, env).await,
+            (Method::Get, PublicRouteMatch::BadgeArtworkYear2026) => {
+                serve_showcase_2026_png(req, env, BADGE_YEAR_2026_PNG)
+            }
             (Method::Get, PublicRouteMatch::BadgeArtworkTop10_2026) => {
-                serve_png(BADGE_TOP_10_2026_PNG)
+                serve_showcase_2026_png(req, env, BADGE_TOP_10_2026_PNG)
             }
             (Method::Get, PublicRouteMatch::MePage) => serve_me(),
             (Method::Get, PublicRouteMatch::NewPage) => serve_html_page(NEW_PAGE),
@@ -95,8 +99,17 @@ mod wasm_entry {
         let repository = D1AwardRepository::new(database);
         let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
             .unwrap_or_else(|_| "https://divine.video".into());
-        match build_view(&repository, &creator_base_url).await {
-            Ok(view) => Response::from_html(render_page(&view)),
+        let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
+            .unwrap_or_else(|_| "https://api.divine.video".into());
+        let videos = WasmPeriodTopVideosClient::new(api_base_url);
+        let show_showcase_2026 = embedded_showcase_2026()
+            .map(|snapshot| snapshot.is_public_at(SystemClock.now()))
+            .unwrap_or(false);
+        match build_view_with_videos(&repository, &videos, &creator_base_url).await {
+            Ok(view) => {
+                let html = render_page_with_showcase_2026(&view, show_showcase_2026);
+                serve_html_page(&html)
+            }
             Err(_) => Response::error("Internal Server Error", 500),
         }
     }
@@ -146,11 +159,43 @@ mod wasm_entry {
         Ok(response)
     }
 
-    async fn serve_showcase_2026(env: Env) -> worker::Result<Response> {
+    fn not_found_no_store() -> worker::Result<Response> {
+        let mut response = Response::error("Not Found", 404)?;
+        response
+            .headers_mut()
+            .set("cache-control", "no-store, max-age=0")?;
+        Ok(response)
+    }
+
+    fn serve_showcase_2026_png(req: Request, env: Env, bytes: &[u8]) -> worker::Result<Response> {
         let snapshot = match embedded_showcase_2026() {
             Ok(snapshot) => snapshot,
             Err(error) => return Response::error(error.to_string(), 500),
         };
+        if snapshot.is_public_at(SystemClock.now()) {
+            return serve_png(bytes);
+        }
+        if !is_authorized_admin(&req, &env) {
+            return not_found_no_store();
+        }
+        let mut response = Response::from_bytes(bytes.to_vec())?;
+        response.headers_mut().set("content-type", "image/png")?;
+        response
+            .headers_mut()
+            .set("cache-control", "private, no-store, max-age=0")?;
+        response.headers_mut().set("vary", "authorization")?;
+        Ok(response)
+    }
+
+    async fn serve_showcase_2026(req: Request, env: Env) -> worker::Result<Response> {
+        let snapshot = match embedded_showcase_2026() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+        let is_public = snapshot.is_public_at(SystemClock.now());
+        if !is_public && !is_authorized_admin(&req, &env) {
+            return not_found_no_store();
+        }
         let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
             .unwrap_or_else(|_| "https://divine.video".into());
         let issuer_pubkey = binding_string(&env, "NOSTR_ISSUER_NSEC")
@@ -159,7 +204,18 @@ mod wasm_entry {
             .map(|signer| signer.public_key());
         let html =
             render_showcase_2026_page(&snapshot, issuer_pubkey.as_deref(), &creator_base_url);
-        serve_html_page(&html)
+        let mut response = Response::from_html(html)?;
+        if is_public {
+            response
+                .headers_mut()
+                .set("cache-control", "no-store, max-age=0")?;
+        } else {
+            response
+                .headers_mut()
+                .set("cache-control", "private, no-store, max-age=0")?;
+            response.headers_mut().set("vary", "authorization")?;
+        }
+        Ok(response)
     }
 
     fn serve_me() -> worker::Result<Response> {
@@ -411,6 +467,20 @@ mod wasm_entry {
                 EngagementCampaignClient::Disabled(NoopCampaignClient),
             ),
         }
+    }
+
+    fn is_authorized_admin(req: &Request, env: &Env) -> bool {
+        let Some(expected) = optional_nonempty_binding(env, "ADMIN_TOKEN") else {
+            return false;
+        };
+        let presented = req
+            .headers()
+            .get("authorization")
+            .ok()
+            .flatten()
+            .and_then(|value| value.strip_prefix("Bearer ").map(|s| s.to_string()))
+            .unwrap_or_default();
+        !presented.is_empty() && constant_time_eq(presented.as_bytes(), expected.as_bytes())
     }
 
     fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {

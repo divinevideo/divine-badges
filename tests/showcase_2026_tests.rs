@@ -132,8 +132,19 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
     bad_video_id["entries"][0]["top_video"] = serde_json::json!(TopVideoHighlight {
         event_id: "not-hex".into(),
         title: "Clip".into(),
+        thumbnail: String::new(),
     });
     assert!(parse_and_validate_showcase_snapshot(&bad_video_id.to_string()).is_err());
+
+    let mut bad_thumb = valid_snapshot_json();
+    bad_thumb["entries"][0]["top_videos"][0]["thumbnail"] =
+        serde_json::json!("javascript:alert(1)");
+    assert!(parse_and_validate_showcase_snapshot(&bad_thumb.to_string()).is_err());
+
+    let mut dup_video = valid_snapshot_json();
+    let first_video = dup_video["entries"][0]["top_videos"][0].clone();
+    dup_video["entries"][0]["top_videos"][1] = first_video;
+    assert!(parse_and_validate_showcase_snapshot(&dup_video.to_string()).is_err());
 
     let mut missing_top_video = valid_snapshot_json();
     missing_top_video["entries"][0]["top_video"] = serde_json::Value::Null;
@@ -223,6 +234,27 @@ fn rejects_final_snapshot_with_as_of_before_period_end() {
     exact_boundary["status"] = serde_json::json!("final");
     exact_boundary["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
     assert!(parse_and_validate_showcase_snapshot(&exact_boundary.to_string()).is_ok());
+}
+
+#[test]
+fn showcase_is_only_public_when_final_and_at_or_after_jan_1_2027_utc() {
+    let preview = embedded_showcase_2026().unwrap();
+    let before_midnight = "2026-12-31T23:59:59Z".parse().unwrap();
+    let midnight_jan_1 = "2027-01-01T00:00:00Z".parse().unwrap();
+    let after_midnight = "2027-01-01T00:00:01Z".parse().unwrap();
+
+    assert!(!preview.is_public_at(before_midnight));
+    assert!(!preview.is_public_at(midnight_jan_1));
+    assert!(!preview.is_public_at(after_midnight));
+
+    let mut final_json = valid_snapshot_json();
+    final_json["status"] = serde_json::json!("final");
+    final_json["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
+    let final_snapshot = parse_and_validate_showcase_snapshot(&final_json.to_string()).unwrap();
+
+    assert!(!final_snapshot.is_public_at(before_midnight));
+    assert!(final_snapshot.is_public_at(midnight_jan_1));
+    assert!(final_snapshot.is_public_at(after_midnight));
 }
 
 #[test]

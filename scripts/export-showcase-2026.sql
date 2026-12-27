@@ -194,12 +194,37 @@ WITH
         WHERE winner_pubkey IN (SELECT pubkey FROM top10)
         GROUP BY winner_pubkey
     ),
-    top_videos AS (
+    top_videos_ranked AS (
         SELECT
             lower(toString(v.pubkey)) AS pubkey,
-            uniqExact(v.d_tag) AS videos_2026,
-            argMax(lower(toString(v.id)), (v.views, v.reactions, v.created_at, lower(toString(v.id)))) AS top_video_event_id,
-            argMax(v.title, (v.views, v.reactions, v.created_at, lower(toString(v.id)))) AS top_video_title
+            lower(toString(v.id)) AS event_id,
+            coalesce(nullIf(v.title, ''), arrayFirst(t -> length(t) >= 2 AND t[1] = 'title', v.tags)[2], '') AS title,
+            coalesce(v.thumbnail, '') AS thumbnail,
+            row_number() OVER (
+                PARTITION BY v.pubkey
+                ORDER BY v.engagement_score DESC, v.views DESC, v.created_at DESC, lower(toString(v.id)) DESC
+            ) AS video_rank
+        FROM nostr.video_stats_snapshot AS v
+        WHERE v.kind IN (34235, 34236)
+          AND v.created_at >= period_start
+          AND v.created_at < period_end
+          AND v.d_tag != ''
+          AND v.platform != 'vine'
+          AND v.thumbnail != ''
+          AND v.pubkey IN (SELECT toFixedString(pubkey, 64) FROM top10)
+          AND (v.expiration_at IS NULL OR v.expiration_at > now())
+          AND v.id NOT IN nostr.deleted_events_set
+          AND v.id NOT IN nostr.addressable_deleted_events_set
+          AND v.id NOT IN nostr.banned_events_set
+          AND v.id NOT IN nostr.blocked_events_set
+          AND v.id NOT IN nostr.quarantined_events_set
+          AND v.id NOT IN nostr.nsfw_labeled_events_set
+          AND v.id NOT IN nostr.blocked_media_events_set
+    ),
+    video_counts AS (
+        SELECT
+            lower(toString(v.pubkey)) AS pubkey,
+            uniqExact(v.d_tag) AS videos_2026
         FROM nostr.video_stats_snapshot AS v
         WHERE v.kind IN (34235, 34236)
           AND v.created_at >= period_start
@@ -215,6 +240,17 @@ WITH
           AND v.id NOT IN nostr.quarantined_events_set
           AND v.id NOT IN nostr.nsfw_labeled_events_set
           AND v.id NOT IN nostr.blocked_media_events_set
+        GROUP BY pubkey
+    ),
+    top_videos AS (
+        SELECT
+            pubkey,
+            arrayMap(
+                x -> tuple(x.2, x.3, x.4),
+                arraySort(groupArray((video_rank, event_id, title, thumbnail)))
+            ) AS top_3_videos
+        FROM top_videos_ranked
+        WHERE video_rank <= 3
         GROUP BY pubkey
     ),
     profiles AS (
@@ -242,14 +278,14 @@ SELECT
     t.unique_viewers AS unique_viewers,
     t.views AS views,
     t.loops AS loops,
-    coalesce(tv.videos_2026, toUInt64(0)) AS videos_2026,
+    coalesce(vc.videos_2026, toUInt64(0)) AS videos_2026,
     coalesce(w.daily_wins, toUInt64(0)) AS daily_wins,
     coalesce(w.weekly_wins, toUInt64(0)) AS weekly_wins,
     coalesce(w.monthly_wins, toUInt64(0)) AS monthly_wins,
-    nullIf(tv.top_video_event_id, '') AS top_video_event_id,
-    coalesce(tv.top_video_title, '') AS top_video_title
+    tv.top_3_videos AS top_3_videos
 FROM top10 AS t
 LEFT ANY JOIN profiles AS p ON p.pubkey = t.pubkey
 LEFT ANY JOIN award_wins AS w ON w.pubkey = t.pubkey
+LEFT ANY JOIN video_counts AS vc ON vc.pubkey = t.pubkey
 LEFT ANY JOIN top_videos AS tv ON tv.pubkey = t.pubkey
 ORDER BY t.rank ASC;

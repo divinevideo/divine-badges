@@ -148,6 +148,17 @@ pub trait CreatorPeriodStatsClient {
     ) -> Result<crate::digest::CreatorPeriodStatsResponse, AppError>;
 }
 
+#[async_trait(?Send)]
+pub trait PeriodTopVideosClient {
+    async fn top_videos_for_period(
+        &self,
+        author_pubkey: &str,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        limit: usize,
+    ) -> Result<Vec<crate::divine_api::PeriodVideoThumb>, AppError>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowcasePublicationRecord {
     pub showcase_key: String,

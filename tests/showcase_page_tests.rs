@@ -64,9 +64,13 @@ fn renders_winner_hero_all_ten_creators_badge_links_and_methodology() {
     assert!(html.contains("5,441"));
     assert!(html.contains("39,979"));
     assert!(html.contains(
-        "https://divine.video/video/76692c2938a608d96f3e581c4c8dedbd39304b39b9ef97e2966d17d985a3d753"
+        "https://divine.video/video/eee071679240ed0cec08a21e57a4da83a0a7afe81009e305227dea5672bca50d"
     ));
-    assert!(html.contains("Thank you Divine Team!"));
+    assert!(html.contains("How to use Divine"));
+    assert!(html.contains(
+        "https://media.divine.video/3f89fe85ce40acee67099992af2aee7da04a66d8038854d8e5b7cb85bebd433c"
+    ));
+    assert!(html.contains(r#"class="reel-card""#));
     assert!(html.contains("How 2026 was scored"));
     assert!(html.contains("prefers-reduced-motion"));
 }
@@ -106,19 +110,26 @@ fn escapes_hostile_html_and_handles_missing_top_video_and_picture() {
     snapshot.entries[1].display_name = "<script>alert(1)</script>".into();
     snapshot.entries[1].picture = String::new();
     snapshot.entries[1].top_video = None;
+    snapshot.entries[1].top_videos.clear();
 
     snapshot.entries[2].picture = "javascript:alert(1)".into();
+    snapshot.entries[2].top_videos.clear();
     snapshot.entries[2].top_video = Some(TopVideoHighlight {
         event_id: "808dd43568b83250734ebeec5befc137f3505210434ec7512294d9b77408e6f1".into(),
         title: "   ".into(),
+        thumbnail: "javascript:alert(2)".into(),
     });
+    snapshot.entries[3].top_videos.clear();
     snapshot.entries[3].top_video = Some(TopVideoHighlight {
         event_id: "cbd9a62e30857c904de61339609277f8baab919145c77ac47e46542c189fd0f0".into(),
         title: r#""Best" <img src=x onerror=alert(1)>"#.into(),
+        thumbnail: "https://media.divine.video/safe-thumb".into(),
     });
+    snapshot.entries[4].top_videos.clear();
     snapshot.entries[4].top_video = Some(TopVideoHighlight {
         event_id: "not-a-64-hex-event-id".into(),
         title: "Should not render".into(),
+        thumbnail: String::new(),
     });
 
     let html =
@@ -128,6 +139,7 @@ fn escapes_hostile_html_and_handles_missing_top_video_and_picture() {
     assert!(!html.contains("<script>"));
     assert!(!html.contains("<img src=x"));
     assert!(html.contains("&quot;Best&quot; &lt;img src=x onerror=alert(1)&gt;"));
+    assert!(html.contains(r#"src="https://media.divine.video/safe-thumb""#));
     assert!(!html.contains("javascript:"));
     assert!(!html.contains("not-a-64-hex-event-id"));
     assert!(!html.contains("Should not render"));
@@ -136,10 +148,11 @@ fn escapes_hostile_html_and_handles_missing_top_video_and_picture() {
         !html.contains(&format!("/video/{removed_video_id}")),
         "entry with top_video: None must omit any /video/ link"
     );
-    assert!(html.contains(">Watch top 2026 video →</a>"));
+    assert!(html.contains("Watch top 2026 video"));
 
     for entry in &mut snapshot.entries {
         entry.top_video = None;
+        entry.top_videos.clear();
     }
     let no_videos_html =
         render_showcase_2026_page(&snapshot, Some(TEST_ISSUER_PUBKEY), TEST_CREATOR_BASE_URL);

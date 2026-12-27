@@ -1,9 +1,14 @@
+use futures::future::join_all;
+use url::Url;
+
 use crate::awards::award_catalog;
 use crate::config::creator_link_for_base;
 use crate::error::AppError;
-use crate::ports::AwardRepository;
+use crate::period::period_bounds_for_key;
+use crate::ports::{AwardRepository, PeriodTopVideosClient};
 
 const HISTORY_LIMIT: usize = 5;
+const PERIOD_TOP_VIDEOS_LIMIT: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PublicRoute {
@@ -12,12 +17,20 @@ pub enum PublicRoute {
     NotFound,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AwardVideoThumb {
+    pub title: String,
+    pub thumbnail: String,
+    pub video_url: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AwardHistoryEntry {
     pub period_key: String,
     pub winner_name: String,
     pub winner_picture: Option<String>,
     pub profile_url: String,
+    pub top_videos: Vec<AwardVideoThumb>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,21 +53,87 @@ pub fn route_path(path: &str) -> PublicRoute {
     }
 }
 
+struct NoopPeriodTopVideosClient;
+
+#[async_trait::async_trait(?Send)]
+impl PeriodTopVideosClient for NoopPeriodTopVideosClient {
+    async fn top_videos_for_period(
+        &self,
+        _author_pubkey: &str,
+        _start: chrono::DateTime<chrono::Utc>,
+        _end: chrono::DateTime<chrono::Utc>,
+        _limit: usize,
+    ) -> Result<Vec<crate::divine_api::PeriodVideoThumb>, AppError> {
+        Ok(Vec::new())
+    }
+}
+
 pub async fn build_view<R: AwardRepository>(
     repository: &R,
     creator_base_url: &str,
 ) -> Result<LandingPageView, AppError> {
-    let mut sections = Vec::new();
+    build_view_with_videos(repository, &NoopPeriodTopVideosClient, creator_base_url).await
+}
 
+pub async fn build_view_with_videos<R: AwardRepository, V: PeriodTopVideosClient>(
+    repository: &R,
+    videos: &V,
+    creator_base_url: &str,
+) -> Result<LandingPageView, AppError> {
+    let base = creator_base_url.trim().trim_end_matches('/');
+    let mut section_runs = Vec::new();
     for award in award_catalog() {
         let runs = repository
             .load_recent_completed_runs(award.slug, HISTORY_LIMIT)
             .await?;
+        section_runs.push((award, runs));
+    }
 
+    let mut pending_fetches = Vec::new();
+    for (section_idx, (award, runs)) in section_runs.iter().enumerate() {
+        for (run_idx, run) in runs.iter().enumerate() {
+            let Some(pubkey) = run.winner_pubkey.as_deref() else {
+                continue;
+            };
+            if let Some((start, end)) = period_bounds_for_key(award.slug, &run.period_key) {
+                pending_fetches.push((section_idx, run_idx, pubkey.to_string(), start, end));
+            }
+        }
+    }
+
+    let fetched = join_all(pending_fetches.into_iter().map(
+        |(section_idx, run_idx, pubkey, start, end)| async move {
+            let thumbs = videos
+                .top_videos_for_period(&pubkey, start, end, PERIOD_TOP_VIDEOS_LIMIT)
+                .await
+                .unwrap_or_default();
+            ((section_idx, run_idx), thumbs)
+        },
+    ))
+    .await;
+
+    let mut thumbs_by_slot = std::collections::HashMap::with_capacity(fetched.len());
+    for (slot, thumbs) in fetched {
+        thumbs_by_slot.insert(slot, thumbs);
+    }
+
+    let mut sections = Vec::new();
+    for (section_idx, (award, runs)) in section_runs.into_iter().enumerate() {
         let entries = runs
             .into_iter()
-            .filter_map(|run| {
+            .enumerate()
+            .filter_map(|(run_idx, run)| {
                 let pubkey = run.winner_pubkey?;
+                let top_videos = thumbs_by_slot
+                    .remove(&(section_idx, run_idx))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|video| AwardVideoThumb {
+                        title: video.title,
+                        thumbnail: video.thumbnail,
+                        video_url: format!("{base}/video/{}", video.event_id),
+                    })
+                    .collect();
                 Some(AwardHistoryEntry {
                     period_key: run.period_key,
                     winner_name: run
@@ -69,6 +148,7 @@ pub async fn build_view<R: AwardRepository>(
                         run.winner_nip05.as_deref(),
                         &pubkey,
                     ),
+                    top_videos,
                 })
             })
             .collect();
@@ -84,6 +164,10 @@ pub async fn build_view<R: AwardRepository>(
 }
 
 pub fn render_page(view: &LandingPageView) -> String {
+    render_page_with_showcase_2026(view, false)
+}
+
+pub fn render_page_with_showcase_2026(view: &LandingPageView, show_showcase_2026: bool) -> String {
     let sections = view
         .sections
         .iter()
@@ -91,9 +175,16 @@ pub fn render_page(view: &LandingPageView) -> String {
         .collect::<Vec<_>>()
         .join("");
 
+    let showcase_callout = if show_showcase_2026 {
+        r#"<a class="showcase-callout" href="/2026"><span class="callout-pill">2026 Showcase</span><span class="callout-copy"><b>Diviner of the Year 2026</b> &amp; the Top 10 creators are here</span><span class="callout-arrow" aria-hidden="true">Explore /2026 →</span></a>"#
+    } else {
+        ""
+    };
+
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav><header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p><a class="showcase-callout" href="/2026"><span class="callout-pill">2026 Showcase</span><span class="callout-copy"><b>Diviner of the Year 2026</b> &amp; the Top 10 creators are here</span><span class="callout-arrow" aria-hidden="true">Explore /2026 →</span></a></header>{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main></body></html>"#,
-        css = page_css()
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav><header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p>{showcase_callout}</header>{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main></body></html>"#,
+        css = page_css(),
+        showcase_callout = showcase_callout,
     )
     .replacen("updated daily", "checked hourly", 1)
 }
@@ -160,16 +251,93 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
     };
 
     let rank_class = if rank == 0 { " winner--first" } else { "" };
+    let thumbs = render_entry_thumbs(&entry.top_videos, &entry.period_key);
+    let thumbs_class = if thumbs.is_empty() {
+        ""
+    } else {
+        " winner--with-thumbs"
+    };
 
     format!(
-        r#"<li class="winner{rank_class}">{media}<div class="body">{stamp}<span class="period">{period}</span><a class="name" href="{url}">{name}</a></div></li>"#,
+        r#"<li class="winner{rank_class}{thumbs_class}"><div class="winner-id">{media}<div class="body">{stamp}<span class="period">{period}</span><a class="name" href="{url}">{name}</a></div></div>{thumbs}</li>"#,
         rank_class = rank_class,
+        thumbs_class = thumbs_class,
         media = media,
         stamp = stamp,
         period = escape_html(&entry.period_key),
         url = escape_html(&entry.profile_url),
         name = escape_html(&entry.winner_name),
+        thumbs = thumbs,
     )
+}
+
+fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
+    let cards: Vec<String> = videos
+        .iter()
+        .take(PERIOD_TOP_VIDEOS_LIMIT)
+        .filter(|video| {
+            is_safe_https_url(&video.thumbnail) && is_safe_http_or_https_url(&video.video_url)
+        })
+        .map(|video| {
+            let trimmed_title = video.title.trim();
+            let label = if trimmed_title.is_empty() {
+                format!("Watch top video from {period_key}")
+            } else {
+                trimmed_title.to_string()
+            };
+            let caption = if trimmed_title.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    r#"<span class="thumb-title">{}</span>"#,
+                    escape_html(trimmed_title)
+                )
+            };
+            format!(
+                r#"<a class="thumb-card" href="{href}" title="{label}" aria-label="{label}"><img src="{src}" alt="" loading="lazy"><span class="thumb-play" aria-hidden="true">▶</span>{caption}</a>"#,
+                href = escape_html(&video.video_url),
+                label = escape_html(&label),
+                src = escape_html(&video.thumbnail),
+                caption = caption,
+            )
+        })
+        .collect();
+
+    if cards.is_empty() {
+        return String::new();
+    }
+
+    format!(
+        r#"<div class="winner-thumbs" aria-label="Top videos from {period}">{cards}</div>"#,
+        period = escape_html(period_key),
+        cards = cards.join(""),
+    )
+}
+
+fn is_safe_https_url(value: &str) -> bool {
+    if value.is_empty() || value != value.trim() || value.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(value) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.host_str().is_some()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+}
+
+fn is_safe_http_or_https_url(value: &str) -> bool {
+    if value.is_empty() || value != value.trim() || value.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(value) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "https" | "http")
+        && parsed.host_str().is_some()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
 }
 
 fn initials(name: &str) -> String {
@@ -236,7 +404,15 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .award h2{color:var(--off);font-size:clamp(2.4rem,5vw,4.4rem)}
 .award .deck{color:var(--mint);font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:clamp(1.25rem,1.7vw,1.7rem);line-height:1.25}
 .winners{list-style:none;display:grid;gap:16px}
-.winner{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;padding:22px 26px;background:var(--off);color:var(--dark);border:2px solid var(--dark);border-radius:22px;transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1);box-shadow:6px 6px 0 var(--green)}
+.winner{display:grid;grid-template-columns:1fr;gap:18px;align-items:center;padding:20px 24px;background:var(--off);color:var(--dark);border:2px solid var(--dark);border-radius:22px;transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1);box-shadow:6px 6px 0 var(--green)}
+.winner--with-thumbs{grid-template-columns:minmax(220px,1fr) auto;gap:22px}
+.winner-id{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;min-width:0}
+.winner-thumbs{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.thumb-card{position:relative;display:block;width:82px;aspect-ratio:9/14;border-radius:14px;overflow:hidden;border:2px solid var(--dark);background:var(--dark);box-shadow:3px 3px 0 var(--dark);transition:transform .16s ease,box-shadow .16s ease;flex-shrink:0}
+.thumb-card:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--dark)}
+.thumb-card img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb-play{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:rgba(7,36,27,.84);color:var(--yellow);display:grid;place-items:center;font-size:.64rem;line-height:1;border:1.5px solid rgba(249,247,246,.7)}
+.thumb-title{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(to top,rgba(7,36,27,.92),rgba(7,36,27,.45) 65%,transparent);color:var(--off);font-size:.66rem;font-weight:600;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .winner:hover{transform:translate(-3px,-3px);box-shadow:9px 9px 0 var(--green)}
 .winner--first{background:var(--mint);box-shadow:6px 6px 0 var(--yellow)}
 .winner--first:hover{box-shadow:9px 9px 0 var(--yellow)}
@@ -288,13 +464,16 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .howto{animation-delay:.28s}
 .foot{animation-delay:.34s}
 @media (max-width:760px){
-  .winner{grid-template-columns:auto 1fr;gap:14px;padding:18px}
+  .winner,.winner--with-thumbs{grid-template-columns:1fr;gap:14px;padding:18px}
+  .winner-id{gap:14px}
+  .winner-thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+  .thumb-card{width:100%}
   .topbar{padding:18px 0}
   .hero{padding:24px 0 60px}
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout{animation:none;transition:none}
-  .winner:hover,.showcase-callout:hover{transform:none}
+  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card{animation:none;transition:none}
+  .winner:hover,.showcase-callout:hover,.thumb-card:hover{transform:none}
 }"#
 }

@@ -1,5 +1,7 @@
+use divine_badges::divine_api::{build_period_top_videos_url, parse_period_top_videos_response};
 use divine_badges::landing_page::{
-    render_page, route_path, AwardHistoryEntry, AwardHistorySection, LandingPageView, PublicRoute,
+    render_page, render_page_with_showcase_2026, route_path, AwardHistoryEntry,
+    AwardHistorySection, AwardVideoThumb, LandingPageView, PublicRoute,
 };
 use divine_badges::profile::DIVINE_BADGES_PROFILE;
 use divine_badges::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
@@ -16,6 +18,7 @@ fn render_page_groups_recent_history_by_award() {
                     winner_name: "rabble".into(),
                     winner_picture: Some("https://cdn.divine.video/rabble.png".into()),
                     profile_url: "https://rabble.divine.video".into(),
+                    top_videos: vec![],
                 }],
             },
             AwardHistorySection {
@@ -50,6 +53,7 @@ fn hourly_status_copy_does_not_rewrite_winner_data() {
                 winner_name: "updated daily".into(),
                 winner_picture: None,
                 profile_url: "https://divine.video/example".into(),
+                top_videos: vec![],
             }],
         }],
     });
@@ -116,10 +120,104 @@ fn mobile_winner_cards_do_not_reserve_a_removed_score_row() {
 }
 
 #[test]
-fn landing_page_links_to_2026_showcase() {
-    let html = render_page(&LandingPageView { sections: vec![] });
+fn landing_page_hides_2026_showcase_callout_until_public() {
+    let view = LandingPageView { sections: vec![] };
 
-    assert!(html.contains(r#"href="/2026""#));
+    assert!(!render_page(&view).contains(r#"href="/2026""#));
+    assert!(!render_page_with_showcase_2026(&view, false).contains(r#"href="/2026""#));
+    assert!(render_page_with_showcase_2026(&view, true).contains(r#"href="/2026""#));
+}
+
+#[test]
+fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
+    let html = render_page(&LandingPageView {
+        sections: vec![AwardHistorySection {
+            title: "Diviner of the Week",
+            description: "Weekly winners.",
+            entries: vec![AwardHistoryEntry {
+                period_key: "2026-W51".into(),
+                winner_name: "imrdaviis".into(),
+                winner_picture: Some("https://media.divine.video/avatar.png".into()),
+                profile_url: "https://imrdaviis.divine.video".into(),
+                top_videos: vec![
+                    AwardVideoThumb {
+                        title: "DIY <script>Hammer".into(),
+                        thumbnail: "https://media.divine.video/thumb1.png".into(),
+                        video_url: "https://divine.video/video/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                    },
+                    AwardVideoThumb {
+                        title: "Unsafe thumb".into(),
+                        thumbnail: "javascript:alert(1)".into(),
+                        video_url: "https://divine.video/video/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                    },
+                ],
+            }],
+        }],
+    });
+
+    assert!(html.contains(r#"class="winner-thumbs""#));
+    assert!(html.contains(r#"src="https://media.divine.video/thumb1.png""#));
+    assert!(html.contains("DIY &lt;script&gt;Hammer"));
+    assert!(!html.contains("<script>"));
+    assert!(!html.contains("javascript:alert(1)"));
+    assert!(!html.contains("Unsafe thumb"));
+}
+
+#[test]
+fn period_top_videos_url_and_parser_validate_and_deduplicate_thumbnails() {
+    let url = build_period_top_videos_url(
+        "https://api.divine.video",
+        "03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50",
+        1_797_206_400,
+        1_797_811_199,
+        3,
+    )
+    .unwrap();
+    assert_eq!(
+        url.as_str(),
+        "https://api.divine.video/api/videos?author=03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50&after=1797206400&until=1797811199&sort=engagement&limit=3"
+    );
+
+    let body = serde_json::json!([
+        {
+            "id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "title": "First",
+            "thumbnail": "https://media.divine.video/1"
+        },
+        {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "title": "Duplicate",
+            "thumbnail": "https://media.divine.video/dup"
+        },
+        {
+            "id": "not-hex",
+            "title": "Bad id",
+            "thumbnail": "https://media.divine.video/bad"
+        },
+        {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "title": "Insecure thumb",
+            "thumbnail": "http://media.divine.video/insecure"
+        },
+        {
+            "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "title": "Second",
+            "thumbnail": "https://media.divine.video/2"
+        }
+    ])
+    .to_string();
+
+    let parsed = parse_period_top_videos_response(&body, 3).unwrap();
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(
+        parsed[0].event_id,
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    );
+    assert_eq!(parsed[0].title, "First");
+    assert_eq!(
+        parsed[1].event_id,
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    );
 }
 
 #[test]

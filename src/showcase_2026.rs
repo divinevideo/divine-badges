@@ -26,6 +26,8 @@ pub enum ShowcaseStatus {
 pub struct TopVideoHighlight {
     pub event_id: String,
     pub title: String,
+    #[serde(default)]
+    pub thumbnail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,6 +53,8 @@ pub struct ShowcaseCreator {
     pub monthly_wins: u64,
     #[serde(default)]
     pub top_video: Option<TopVideoHighlight>,
+    #[serde(default)]
+    pub top_videos: Vec<TopVideoHighlight>,
 }
 
 impl ShowcaseCreator {
@@ -64,6 +68,14 @@ impl ShowcaseCreator {
             return name.to_string();
         }
         self.pubkey.clone()
+    }
+
+    pub fn highlighted_videos(&self) -> Vec<&TopVideoHighlight> {
+        if !self.top_videos.is_empty() {
+            self.top_videos.iter().collect()
+        } else {
+            self.top_video.iter().collect()
+        }
     }
 }
 
@@ -82,6 +94,12 @@ impl Showcase2026Snapshot {
         self.entries
             .first()
             .expect("validated 2026 showcase snapshot must contain rank 1 winner")
+    }
+
+    /// Public visibility opens only once the snapshot is marked `final` and the
+    /// clock has reached `period_end_utc` (2027-01-01T00:00:00Z).
+    pub fn is_public_at(&self, now: DateTime<Utc>) -> bool {
+        self.status == ShowcaseStatus::Final && now >= self.period_end_utc
     }
 }
 
@@ -166,13 +184,21 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
             return Err(entry_error("duplicate creator pubkey in showcase snapshot"));
         }
 
-        validate_picture_url(&entry.picture).map_err(|msg| entry_error(&msg))?;
+        validate_https_image_url(&entry.picture, "picture").map_err(|msg| entry_error(&msg))?;
 
         if let Some(video) = &entry.top_video {
-            if !is_64_lowercase_hex(&video.event_id) {
-                return Err(entry_error(
-                    "top_video.event_id must contain exactly 64 lowercase ASCII hexadecimal characters",
-                ));
+            validate_video_highlight(video, "top_video").map_err(|msg| entry_error(&msg))?;
+        }
+
+        if entry.top_videos.len() > 3 {
+            return Err(entry_error("top_videos must contain at most 3 entries"));
+        }
+        let mut seen_video_ids = HashSet::with_capacity(entry.top_videos.len());
+        for (video_idx, video) in entry.top_videos.iter().enumerate() {
+            let label = format!("top_videos[{video_idx}]");
+            validate_video_highlight(video, &label).map_err(|msg| entry_error(&msg))?;
+            if !seen_video_ids.insert(video.event_id.as_str()) {
+                return Err(entry_error("duplicate video event_id in top_videos"));
             }
         }
 
@@ -197,18 +223,27 @@ fn is_64_lowercase_hex(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn validate_picture_url(value: &str) -> Result<(), String> {
+fn validate_video_highlight(video: &TopVideoHighlight, field: &str) -> Result<(), String> {
+    if !is_64_lowercase_hex(&video.event_id) {
+        return Err(format!(
+            "{field}.event_id must contain exactly 64 lowercase ASCII hexadecimal characters"
+        ));
+    }
+    validate_https_image_url(&video.thumbnail, &format!("{field}.thumbnail"))
+}
+
+fn validate_https_image_url(value: &str, field: &str) -> Result<(), String> {
     if value.is_empty() {
         return Ok(());
     }
     if value != value.trim() || value.chars().any(char::is_control) {
-        return Err(
-            "picture URL must not contain leading/trailing whitespace or control characters".into(),
-        );
+        return Err(format!(
+            "{field} URL must not contain leading/trailing whitespace or control characters"
+        ));
     }
-    let parsed = Url::parse(value).map_err(|err| format!("invalid picture URL: {err}"))?;
+    let parsed = Url::parse(value).map_err(|err| format!("invalid {field} URL: {err}"))?;
     if parsed.scheme() != "https" {
-        return Err("picture URL must use https://".into());
+        return Err(format!("{field} URL must use https://"));
     }
     if parsed.host_str().is_none() {
         return Err("picture URL must include a host".into());

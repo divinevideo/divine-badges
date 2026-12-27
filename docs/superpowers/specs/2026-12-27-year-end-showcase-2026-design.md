@@ -51,13 +51,15 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 
 ### 3. `/2026` Celebration Page & Landing Page Callout
 
+- **`GET /2026` & badge PNGs visibility gate**: Public access to `/2026`, `/badges/diviner-of-the-year-2026.png`, `/badges/top-10-diviner-2026.png`, and the `/2026` callout on `GET /` opens only once `snapshot.status == Final && now >= 2027-01-01T00:00:00Z`. Before that boundary, unauthenticated requests return `404 Not Found` (`cache-control: no-store, max-age=0`) and `GET /` hides the `/2026` callout. Operators can still preview `/2026` and the badge PNGs privately with `Authorization: Bearer <ADMIN_TOKEN>` (`cache-control: private, no-store, max-age=0`, `vary: authorization`).
 - **`GET /2026`** (`src/showcase_page.rs`, routed via `PublicRouteMatch::Showcase2026`):
   - Uses the existing Divine visual language (`Bricolage Grotesque` + `Inter`, `#07241B` / `#27C58B` / `#FFF140` / `#FF7FAF`).
-  - When `status == Preview`, shows a clear banner noting preview data through `as_of_utc` and that final results lock on January 1, 2027 UTC.
-  - Spotlights **#1 Diviner of the Year 2026** in a hero card with avatar, display name, creator profile link, 2026 stats, award tally, and link to `/b/30009:<issuer>:diviner-of-the-year-2026`.
-  - Lists all **Top 10** creators (#1–#10) with avatar (or initial placeholder), rank stamp, creator profile link, positive-engagement stats, videos made in 2026, Diviner award tally, and optional link to `https://divine.video/video/<event_id>`.
+  - When `status == Preview` (in admin preview), shows a clear banner noting preview data through `as_of_utc` and that final results lock on January 1, 2027 UTC.
+  - Spotlights **#1 Diviner of the Year 2026** in a hero card with avatar, display name, creator profile link, 2026 stats, award tally, a 3-video thumbnail reel of their top 2026 videos, and link to `/b/30009:<issuer>:diviner-of-the-year-2026`.
+  - Lists all **Top 10** creators (#1–#10) with avatar (or initial placeholder), rank stamp, creator profile link, positive-engagement stats, videos made in 2026, Diviner award tally, and a 3-video thumbnail reel linking directly to `https://divine.video/video/<event_id>`.
   - Includes a prominent CTA linking to `/b/30009:<issuer>:top-10-diviner-2026` ("View Top 10 badge & follow all 10 →") so logged-in users can follow the cohort in one click.
   - All creator names, titles, URLs, and attributes are HTML-escaped.
+- **Period top-video thumbnails on `GET /` (`src/landing_page.rs`, `src/divine_api.rs`, `src/period.rs`)**: Each Diviner of the Day / Week / Month card on `GET /` fetches up to 3 top engaged videos for that creator in that period (`GET /api/videos?author=<pubkey>&after=<start>&until=<end-1>&sort=engagement&limit=3`, topping up from the 30-day eligibility window when fewer than 3 videos were published inside that exact period) and renders clickable 9:16 portrait thumbnails inside the card. Per-row fetches are best-effort with a 4s timeout so `/` degrades cleanly if upstream is slow.
 - **Creator links (`src/config.rs`)**: Extend `safe_divine_profile_link` so both `handle@divine.video` and `_@handle.divine.video` resolve to `https://<handle>.divine.video` under the same strict DNS label validation and URL round-trip checks.
 - **Landing page callout (`src/landing_page.rs`)**: Add a compact `/2026` banner in the hero/top of `GET /` linking to `/2026`.
 
