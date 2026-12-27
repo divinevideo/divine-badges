@@ -56,3 +56,36 @@ fn accepted_divine_nip05_links_have_the_exact_validated_divine_host() {
     assert_eq!(parsed.query(), None);
     assert_eq!(parsed.fragment(), None);
 }
+
+#[test]
+fn divine_subdomain_nip05_uses_divine_subdomain_link() {
+    let url = creator_link_for_base(
+        "https://divine.video",
+        Some("_@ImprovisingNate.DIVINE.VIDEO"),
+        PUBKEY,
+    );
+
+    assert_eq!(url, "https://improvisingnate.divine.video");
+}
+
+#[test]
+fn unsafe_subdomain_nip05_values_fall_back_to_npub_link() {
+    let hostile_or_invalid = [
+        "_@a.b.divine.video",
+        "_@-bad.divine.video",
+        "_@bad-.divine.video",
+        "_@divine.video",
+        "bob@alice.divine.video",
+        "_@evil.example",
+        "_@has space.divine.video",
+        "_@evil.divine.video/path",
+    ];
+
+    for nip05 in hostile_or_invalid {
+        let link = creator_link_for_base("https://divine.video", Some(nip05), PUBKEY);
+        assert_eq!(
+            link, NPUB_LINK,
+            "unsafe subdomain NIP-05 was accepted: {nip05}"
+        );
+    }
+}

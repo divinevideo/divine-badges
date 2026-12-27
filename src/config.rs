@@ -45,10 +45,21 @@ pub fn creator_link_for_base(base_url: &str, nip05: Option<&str>, pubkey: &str) 
 fn safe_divine_profile_link(nip05: Option<&str>) -> Option<String> {
     let nip05 = nip05?;
     let (local_part, domain) = nip05.split_once('@')?;
-    if !domain.eq_ignore_ascii_case("divine.video") || !is_valid_dns_username(local_part) {
+    let username = if domain.eq_ignore_ascii_case("divine.video") {
+        local_part.to_ascii_lowercase()
+    } else if local_part == "_" {
+        let lower_domain = domain.to_ascii_lowercase();
+        let label = lower_domain.strip_suffix(".divine.video")?;
+        if label.contains('.') {
+            return None;
+        }
+        label.to_string()
+    } else {
+        return None;
+    };
+    if !is_valid_dns_username(&username) {
         return None;
     }
-    let username = local_part.to_ascii_lowercase();
     let expected_host = format!("{username}.divine.video");
     let link = format!("https://{expected_host}");
     let parsed = Url::parse(&link).ok()?;
