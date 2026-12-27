@@ -6,6 +6,11 @@ pub struct AwardDefinition {
     pub description: &'static str,
 }
 
+pub const YEAR_2026_BADGE_IMAGE_URL: &str =
+    "https://badges.divine.video/badges/diviner-of-the-year-2026.png";
+pub const TOP_10_2026_BADGE_IMAGE_URL: &str =
+    "https://badges.divine.video/badges/top-10-diviner-2026.png";
+
 pub const DIVINER_OF_THE_YEAR_2026_AWARD: AwardDefinition = AwardDefinition {
     slug: "diviner_of_the_year_2026",
     d_tag: "diviner-of-the-year-2026",

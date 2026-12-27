@@ -202,3 +202,23 @@ fn classify_public_route_matches_relays_page_and_asset() {
         PublicRouteMatch::AppAsset(PublicAppAsset::ViewsRelaysJs)
     );
 }
+
+#[test]
+fn public_routes_classify_2026_showcase_and_badge_artwork() {
+    assert_eq!(
+        classify_public_route("/2026"),
+        PublicRouteMatch::Showcase2026
+    );
+    assert_eq!(
+        classify_public_route("/badges/diviner-of-the-year-2026.png"),
+        PublicRouteMatch::BadgeArtworkYear2026
+    );
+    assert_eq!(
+        classify_public_route("/badges/top-10-diviner-2026.png"),
+        PublicRouteMatch::BadgeArtworkTop10_2026
+    );
+    assert_eq!(
+        classify_public_route("/2026/extra"),
+        PublicRouteMatch::NotFound
+    );
+}
