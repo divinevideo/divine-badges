@@ -10,7 +10,7 @@ use divine_badges::clock::Clock;
 use divine_badges::config::AppConfig;
 use divine_badges::digest::{CreatorPeriodStats, CreatorPeriodStatsResponse};
 use divine_badges::divine_api::ranked_candidates_for_period;
-use divine_badges::eligibility::DIVINER_AWARD_EXCLUDED_PUBKEYS;
+use divine_badges::eligibility::{DIVINER_AWARD_EXCLUDED_PUBKEYS, DIVINER_AWARD_HIDDEN_PUBKEYS};
 use divine_badges::engagement::AutomatedCampaign;
 use divine_badges::error::AppError;
 use divine_badges::models::{
@@ -685,6 +685,33 @@ impl BadgePublisher for FakePublisher {
         }
         Ok(event.id.clone())
     }
+
+    fn prepare_multi_award(
+        &self,
+        badge_coordinate: &str,
+        winner_pubkeys: &[&str],
+        period_key: &str,
+    ) -> Result<SignedNostrEvent, AppError> {
+        self.operations.borrow_mut().push("prepare-multi".into());
+        if self.fail_prepare {
+            return Err(AppError::Relay("award signing unavailable".into()));
+        }
+        let tags = divine_badges::nostr::build_multi_badge_award_tags(
+            badge_coordinate,
+            winner_pubkeys,
+            period_key,
+        )
+        .map_err(AppError::Relay)?;
+        Ok(SignedNostrEvent {
+            id: format!("multi-award-{period_key}"),
+            pubkey: "issuer-pubkey".into(),
+            created_at: 1_700_000_000,
+            kind: 8,
+            content: String::new(),
+            tags,
+            sig: "award-signature".into(),
+        })
+    }
 }
 
 #[derive(Default)]
@@ -1041,7 +1068,8 @@ fn passes_exact_closed_boundaries_and_window_to_ranked_candidates() {
     });
 }
 
-const CANDIDATE_WINDOW_WITH_EXCLUSIONS: usize = 20;
+const CANDIDATE_WINDOW_WITH_EXCLUSIONS: usize =
+    10 + DIVINER_AWARD_EXCLUDED_PUBKEYS.len() + DIVINER_AWARD_HIDDEN_PUBKEYS.len();
 
 #[test]
 fn excluded_personnel_do_not_consume_the_eligible_candidate_window() {

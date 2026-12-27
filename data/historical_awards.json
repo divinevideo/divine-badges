@@ -1,0 +1,1127 @@
+{
+  "diviner_of_the_day": [
+    {
+      "period_key": "2026-04-11",
+      "winner_pubkey": "20a15ea743a38d9e9731c610d9439ac54a27c4685ede44f32349653cd3d82ecb",
+      "winner_display_name": "samthakidd",
+      "winner_nip05": "_@samthakidd.divine.video",
+      "winner_picture": "https://media.divine.video/e62abd4a22cbe536863dc6239970e4948f40a77390865cebba02f51b19db79be"
+    },
+    {
+      "period_key": "2026-04-10",
+      "winner_pubkey": "20a15ea743a38d9e9731c610d9439ac54a27c4685ede44f32349653cd3d82ecb",
+      "winner_display_name": "samthakidd",
+      "winner_nip05": "_@samthakidd.divine.video",
+      "winner_picture": "https://media.divine.video/e62abd4a22cbe536863dc6239970e4948f40a77390865cebba02f51b19db79be"
+    },
+    {
+      "period_key": "2026-04-09",
+      "winner_pubkey": "20a15ea743a38d9e9731c610d9439ac54a27c4685ede44f32349653cd3d82ecb",
+      "winner_display_name": "samthakidd",
+      "winner_nip05": "_@samthakidd.divine.video",
+      "winner_picture": "https://media.divine.video/e62abd4a22cbe536863dc6239970e4948f40a77390865cebba02f51b19db79be"
+    },
+    {
+      "period_key": "2026-04-08",
+      "winner_pubkey": "20a15ea743a38d9e9731c610d9439ac54a27c4685ede44f32349653cd3d82ecb",
+      "winner_display_name": "samthakidd",
+      "winner_nip05": "_@samthakidd.divine.video",
+      "winner_picture": "https://media.divine.video/e62abd4a22cbe536863dc6239970e4948f40a77390865cebba02f51b19db79be"
+    },
+    {
+      "period_key": "2026-04-07",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-04-06",
+      "winner_pubkey": "200107c57175316d9813a8acd9b342c83ed49ec2c30cebdc3ca023ff3e50b228",
+      "winner_name": "ChrisRLillo",
+      "winner_picture": "https://cdn.divine.video/1a07c53be5ef6e7328db7293af418e6a4b4eeed0411dca2c83a4ba912a6632da.png"
+    },
+    {
+      "period_key": "2026-04-05",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-04-04",
+      "winner_pubkey": "727047409e9648ac467065f98055db16d30605503f84a083ab5f0571eb1d7923",
+      "winner_display_name": "TheWeirdo_Offspring",
+      "winner_nip05": "_@theweirdooffspring.divine.video",
+      "winner_picture": "https://media.divine.video/09cdda46f4a882ef56df957eb77f5f84307856ca8ab712ce54655e40e4ad8b27"
+    },
+    {
+      "period_key": "2026-04-03",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-04-02",
+      "winner_pubkey": "076c979382b90f5d3a2b21f95e1ee86b6033f14c92e79b7fad3fe1f1073f4886",
+      "winner_display_name": "The Wall!",
+      "winner_nip05": "heybob@divine.video",
+      "winner_picture": "https://media.divine.video/545aff83f83b4643f340747213e86520fac83596f899e8ea3117e0aa8b260f7b"
+    },
+    {
+      "period_key": "2026-04-01",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-31",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-30",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-29",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-28",
+      "winner_pubkey": "deaec44e7b8f0abdd5aca99dc24718c2d26ee36622f92d4d27e89e1d78ebfb9f",
+      "winner_name": "nxf99",
+      "winner_nip05": "_@nxf99.divine.video",
+      "winner_picture": "https://cdn.divine.video/f4637ad2a37c9e1e928cd70eac5d86b0204c805e309bba00db20da7cc544800d.jpg"
+    },
+    {
+      "period_key": "2026-03-27",
+      "winner_pubkey": "076c979382b90f5d3a2b21f95e1ee86b6033f14c92e79b7fad3fe1f1073f4886",
+      "winner_display_name": "The Wall!",
+      "winner_nip05": "heybob@divine.video",
+      "winner_picture": "https://media.divine.video/545aff83f83b4643f340747213e86520fac83596f899e8ea3117e0aa8b260f7b"
+    },
+    {
+      "period_key": "2026-03-26",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-25",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-24",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-23",
+      "winner_pubkey": "7d33ba57d8a6e8869a1f1d5215254597594ac0dbfeb01b690def8c461b82db35",
+      "winner_display_name": "TravelTelly",
+      "winner_name": "traveltelly",
+      "winner_nip05": "traveltelly@ditto.pub",
+      "winner_picture": "https://nostr.build/i/nostr.build_1cdc4f4551701244d7d580b3bd500be0049a2d29c39e7c44949557875a8d4f00.png"
+    },
+    {
+      "period_key": "2026-03-22",
+      "winner_pubkey": "7bae5c2eea581e66ffa062d6e59d8b60690353392ed3cce03753d4773d999b4e",
+      "winner_display_name": "that redacted guy",
+      "winner_picture": "https://media.divine.video/8a76ea864ce3ba50ea2862f790ae188acb140c6833e20ed156997b06a86747bc"
+    },
+    {
+      "period_key": "2026-03-21",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-20",
+      "winner_pubkey": "f7991146581ed074cd5e5bd892adac15d1a2b45c15a561d5af228adde9fbc1be",
+      "winner_display_name": "Zombie mc",
+      "winner_name": "Zombie mc",
+      "winner_nip05": "_@fanners.zombiehitmen.com",
+      "winner_picture": "https://cdn.divine.video/a37e9d956b5140d78f9a3684283e0a1a1cf18a90e13874cdf59d2c3597a4bb5c.jpg"
+    },
+    {
+      "period_key": "2026-03-19",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-18",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-03-17",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-16",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-15",
+      "winner_pubkey": "47218b7d596dd655303bfb894c87522ab80c8678d826a1ada611bdbb52ca5ba1",
+      "winner_display_name": "SpideyLover48",
+      "winner_nip05": "_@spideylover48.divine.video",
+      "winner_picture": "https://media.divine.video/91a129cfc455bfd18fd93d106980bf35ffa187e41c2e03e518a7f26e01fb1092"
+    },
+    {
+      "period_key": "2026-03-14",
+      "winner_pubkey": "7d33ba57d8a6e8869a1f1d5215254597594ac0dbfeb01b690def8c461b82db35",
+      "winner_display_name": "TravelTelly",
+      "winner_name": "traveltelly",
+      "winner_nip05": "traveltelly@ditto.pub",
+      "winner_picture": "https://nostr.build/i/nostr.build_1cdc4f4551701244d7d580b3bd500be0049a2d29c39e7c44949557875a8d4f00.png"
+    },
+    {
+      "period_key": "2026-03-13",
+      "winner_pubkey": "4328ef6b25f8b233ed115a86dbb7fc81536f8824eef15e3d1cfd43439c9f0cff",
+      "winner_display_name": "Dex & Cole",
+      "winner_nip05": "_@dexandcole.divine.video",
+      "winner_picture": "https://cdn.divine.video/7f6c426c20fb884ed1b5273d713329165f70dfe856aaada5f503ef12d6a3e6d7.png"
+    },
+    {
+      "period_key": "2026-03-12",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-03-11",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-10",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-03-09",
+      "winner_pubkey": "fe4729cc2ee17cbac7853063d3a0543bd12ae9926819e2f906e616c0e2049390",
+      "winner_display_name": "Nathaniel Munoz Recalde",
+      "winner_nip05": "_@nathandarkson984.divine.video",
+      "winner_picture": "https://media.divine.video/56b7f4546a518c2656132bb8e1da642e306413e948d51a8707e1d37b68ec1f24"
+    },
+    {
+      "period_key": "2026-03-08",
+      "winner_pubkey": "4328ef6b25f8b233ed115a86dbb7fc81536f8824eef15e3d1cfd43439c9f0cff",
+      "winner_display_name": "Dex & Cole",
+      "winner_nip05": "_@dexandcole.divine.video",
+      "winner_picture": "https://cdn.divine.video/7f6c426c20fb884ed1b5273d713329165f70dfe856aaada5f503ef12d6a3e6d7.png"
+    },
+    {
+      "period_key": "2026-03-07",
+      "winner_pubkey": "7fa845538339b4cebdbd6eb8b04b49bfcc92de8a9586732f5c0a25d99a7aa0cc",
+      "winner_display_name": "🇵🇷🏝JACED🌺🐸",
+      "winner_nip05": "_@b0ricua.divine.video",
+      "winner_picture": "https://npub1075y25ur8x6va0dad6utqj6fhlxf9h52jkr8xt6upgjanxn65rxq3gcnl8.blossom.band/37f99f5dab4c9f5844b03a0d266feffe5f524567cfea7eef16eaf9cf3b01d910.jpg"
+    },
+    {
+      "period_key": "2026-03-06",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-05",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-03-04",
+      "winner_pubkey": "e88d7814965150714956944024d15dd8a00aeebe7301d645ba7e75fd90247bd4",
+      "winner_display_name": "jim"
+    },
+    {
+      "period_key": "2026-03-03",
+      "winner_pubkey": "727047409e9648ac467065f98055db16d30605503f84a083ab5f0571eb1d7923",
+      "winner_display_name": "TheWeirdo_Offspring",
+      "winner_nip05": "_@theweirdooffspring.divine.video",
+      "winner_picture": "https://media.divine.video/09cdda46f4a882ef56df957eb77f5f84307856ca8ab712ce54655e40e4ad8b27"
+    },
+    {
+      "period_key": "2026-03-02",
+      "winner_pubkey": "88dfbc118cb2ffb274bdfca6fc268707f763a67680bb71d27dc5a319c6dcac11",
+      "winner_display_name": "Kirby",
+      "winner_nip05": "_@kirby.divine.video",
+      "winner_picture": "https://media.divine.video/2faab3ae51367be25692356b5f21de18e9fcda550f1cfda0caab8926cba77871"
+    },
+    {
+      "period_key": "2026-03-01",
+      "winner_pubkey": "f71f9fc99861c8d787194bcc9cff47d10fdcd5fe9b2492dc41535db959e6f8c9",
+      "winner_display_name": "Jraylor",
+      "winner_nip05": "_@jraylor.divine.video",
+      "winner_picture": "https://media.divine.video/6a7ef94e39e30ddb4826b112eb6bfe471e880dc9415948124ef46d0251868e32"
+    },
+    {
+      "period_key": "2026-02-28",
+      "winner_pubkey": "df478568479de26b4a83c1bdc4dbab61b5cc82e1a312e2b28bc815a12a951e67",
+      "winner_display_name": "Marc",
+      "winner_name": "Marc",
+      "winner_nip05": "marc@primal.net",
+      "winner_picture": "https://blossom.primal.net/48aa0dc1e64e223ee9814b89d14629532062befdc63e65a08319324e890aaf63.jpg"
+    },
+    {
+      "period_key": "2026-02-27",
+      "winner_pubkey": "4328ef6b25f8b233ed115a86dbb7fc81536f8824eef15e3d1cfd43439c9f0cff",
+      "winner_display_name": "Dex & Cole",
+      "winner_nip05": "_@dexandcole.divine.video",
+      "winner_picture": "https://cdn.divine.video/7f6c426c20fb884ed1b5273d713329165f70dfe856aaada5f503ef12d6a3e6d7.png"
+    },
+    {
+      "period_key": "2026-02-26",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-02-25",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-24",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-23",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2026-02-22",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-21",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-20",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-19",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-18",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-17",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-16",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-15",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-14",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-13",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02-12",
+      "winner_pubkey": "c4a3dbdb91cbaa6cdb640cbca51ac5c5d14cb09f23b00114b7256f9013f9418e"
+    },
+    {
+      "period_key": "2026-02-11",
+      "winner_pubkey": "5e3f074dcb7950c7b94228a1a90de2129cded21e60d612d3500849f826fe68c8",
+      "winner_display_name": "test iOS",
+      "winner_name": "test deleteee",
+      "winner_nip05": "_@testsanti.divine.video",
+      "winner_picture": "https://media.divine.video/14dca8027ea7750c004a6d5ac2e3f2709a8eb29e55e966865f7738566a6ea4a0"
+    },
+    {
+      "period_key": "2026-02-10",
+      "winner_pubkey": "4e61fa221df35d3975d1c6abefa1dce1bd3beef3ce99b3b2883f5fe7467ca0ef",
+      "winner_display_name": "hippoballer",
+      "winner_nip05": "_@hippoballer.divine.video",
+      "winner_picture": "https://media.divine.video/6e7f845889dcd4364f264b1402d3f9a534e066ff860bb13aa6900c8bdcde103e"
+    },
+    {
+      "period_key": "2026-02-09",
+      "winner_pubkey": "5e3f074dcb7950c7b94228a1a90de2129cded21e60d612d3500849f826fe68c8",
+      "winner_display_name": "test iOS",
+      "winner_name": "test deleteee",
+      "winner_nip05": "_@testsanti.divine.video",
+      "winner_picture": "https://media.divine.video/14dca8027ea7750c004a6d5ac2e3f2709a8eb29e55e966865f7738566a6ea4a0"
+    },
+    {
+      "period_key": "2026-02-08",
+      "winner_pubkey": "295aebc7b2390fdacfbe64b7841c1be8cf9c3e1247712c6d31fe595a5d0b971c",
+      "winner_display_name": "BroBoyDoesVines",
+      "winner_nip05": "BroBoy@divine.video",
+      "winner_picture": "https://media.divine.video/87d4d495c9746f043619f96b72feb8704d4d0b23e465a4cfba2f4089b62c753a"
+    },
+    {
+      "period_key": "2026-02-07",
+      "winner_pubkey": "076c979382b90f5d3a2b21f95e1ee86b6033f14c92e79b7fad3fe1f1073f4886",
+      "winner_display_name": "The Wall!",
+      "winner_nip05": "heybob@divine.video",
+      "winner_picture": "https://media.divine.video/545aff83f83b4643f340747213e86520fac83596f899e8ea3117e0aa8b260f7b"
+    },
+    {
+      "period_key": "2026-02-06",
+      "winner_pubkey": "076c979382b90f5d3a2b21f95e1ee86b6033f14c92e79b7fad3fe1f1073f4886",
+      "winner_display_name": "The Wall!",
+      "winner_nip05": "heybob@divine.video",
+      "winner_picture": "https://media.divine.video/545aff83f83b4643f340747213e86520fac83596f899e8ea3117e0aa8b260f7b"
+    },
+    {
+      "period_key": "2026-02-05",
+      "winner_pubkey": "471a6c6c5ae98e431abf40f5ef2976ed5d19513e10d94365aecb11db40080d0d",
+      "winner_display_name": "Syre",
+      "winner_nip05": "_@syresthrone.divine.video",
+      "winner_picture": "https://media.divine.video/8c7ba0b917081271cc79fe24495e6178d6abdd5e1cdee52d53af8a21c5fd2b17"
+    },
+    {
+      "period_key": "2026-02-04",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-02-03",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-02-02",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-02-01",
+      "winner_pubkey": "f7991146581ed074cd5e5bd892adac15d1a2b45c15a561d5af228adde9fbc1be",
+      "winner_display_name": "Zombie mc",
+      "winner_name": "Zombie mc",
+      "winner_nip05": "_@fanners.zombiehitmen.com",
+      "winner_picture": "https://cdn.divine.video/a37e9d956b5140d78f9a3684283e0a1a1cf18a90e13874cdf59d2c3597a4bb5c.jpg"
+    },
+    {
+      "period_key": "2026-01-31",
+      "winner_pubkey": "bb274909e1d0cdfe1b42ce1385273933675488dc17b67efa64914325b4b8a0a9",
+      "winner_display_name": "MikeTV",
+      "winner_nip05": "_@MikeTV.divine.video",
+      "winner_picture": "https://media.divine.video/374d47cb3308cbfddf0946d5f2a96526b688e72699218a87631b2e693912cd84"
+    },
+    {
+      "period_key": "2026-01-30",
+      "winner_pubkey": "ac7bf4daf42cb4187583eb4b33b88626c7e2b4fe00934e7a13e7e9a2eed5af20",
+      "winner_display_name": "heyitsriley",
+      "winner_nip05": "iamrileyy@divine.video",
+      "winner_picture": "https://media.divine.video/b0ac554808df1d7e9e9b8fac530e36df7e5f4b8be37464010d10d619ff60476b"
+    },
+    {
+      "period_key": "2026-01-29",
+      "winner_pubkey": "ef7fbf153eb088453f4f6ca02feac62162aaf5455d4f600018dbc7d226ffeedc"
+    },
+    {
+      "period_key": "2026-01-28",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2026-01-13",
+      "winner_pubkey": "d80a64ee3e5f19f63b92aa4c2f0eaa3c8a211c3b4801840216b215f4595bc623",
+      "winner_display_name": "susan",
+      "winner_picture": "https://media.divine.video/e9c356481b67e83477cdb3795c705c594854e45d7f2683feca448c9023db2267"
+    },
+    {
+      "period_key": "2026-01-12",
+      "winner_pubkey": "537468d77549c9136aefc1424a425a37def4e138854f6662001d868a6fa128d6"
+    },
+    {
+      "period_key": "2026-01-11",
+      "winner_pubkey": "537468d77549c9136aefc1424a425a37def4e138854f6662001d868a6fa128d6"
+    },
+    {
+      "period_key": "2026-01-10",
+      "winner_pubkey": "5b59cbde4eee05f8367b418879bd22efff335e481c1d5af7b98dcc7afe6af8a2",
+      "winner_display_name": "Beatbox Serenade",
+      "winner_name": "Beatbox_Serenade",
+      "winner_nip05": "beatboxserenade@mailstr.app",
+      "winner_picture": "https://image.nostr.build/ab62788bc44e4ce1a88518354398f67e4836882f55c39ab25bec7b27b34d823b.jpg"
+    },
+    {
+      "period_key": "2026-01-09",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2026-01-08",
+      "winner_pubkey": "5b59cbde4eee05f8367b418879bd22efff335e481c1d5af7b98dcc7afe6af8a2",
+      "winner_display_name": "Beatbox Serenade",
+      "winner_name": "Beatbox_Serenade",
+      "winner_nip05": "beatboxserenade@mailstr.app",
+      "winner_picture": "https://image.nostr.build/ab62788bc44e4ce1a88518354398f67e4836882f55c39ab25bec7b27b34d823b.jpg"
+    },
+    {
+      "period_key": "2026-01-07",
+      "winner_pubkey": "e1cc11327ad8a02c1a54f37f39f12338dee030d13cc748bb147fc98d099393ae",
+      "winner_display_name": "Adam",
+      "winner_name": "Adam",
+      "winner_nip05": "_@adam.divine.video",
+      "winner_picture": "https://cdn.divine.video/484ffd8afe9746252024ecbfcb130854094b45d53b686851b737b4f62c3e01ec.jpg"
+    },
+    {
+      "period_key": "2026-01-06",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2026-01-05",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2026-01-04",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-01-03",
+      "winner_pubkey": "0e18fad3ab71b17b0335992316785afc1f8fefa82881e38bda24731a6feab2cc",
+      "winner_name": "sam",
+      "winner_nip05": "sam@zap.club",
+      "winner_picture": "https://image.nostr.build/94419a77bc8f9899ae14d6a9bda81fc2fecdf8210435273a00a09062d649ecd0.jpg"
+    },
+    {
+      "period_key": "2026-01-02",
+      "winner_pubkey": "ab326c45b332b04318f76564f9dfc9d71d58ed219eb01c36e373e948413084d0",
+      "winner_display_name": "Montero",
+      "winner_picture": "https://cdn.divine.video/ca68eab6037226903fc90c44f2ae1c12ec645cd2ae836a86e4fc5bef9faff3c2.jpg"
+    },
+    {
+      "period_key": "2026-01-01",
+      "winner_pubkey": "012d39dbc3def774ebadd58ad6cffbf149f243a873e3cd9e4f00be7c4d346c76",
+      "winner_display_name": "Nicolas",
+      "winner_name": "GatoPencaXD",
+      "winner_nip05": "GatoPencaXD@nostrcheck.me",
+      "winner_picture": "https://blossom.primal.net/f22a1a9770127f3ab46255ff1de1194d2af495fc22fec5555d38352ded6d97e8.png"
+    },
+    {
+      "period_key": "2025-12-31",
+      "winner_pubkey": "012d39dbc3def774ebadd58ad6cffbf149f243a873e3cd9e4f00be7c4d346c76",
+      "winner_display_name": "Nicolas",
+      "winner_name": "GatoPencaXD",
+      "winner_nip05": "GatoPencaXD@nostrcheck.me",
+      "winner_picture": "https://blossom.primal.net/f22a1a9770127f3ab46255ff1de1194d2af495fc22fec5555d38352ded6d97e8.png"
+    },
+    {
+      "period_key": "2025-12-30",
+      "winner_pubkey": "94de1de7a6aa7d6d8ae0d3a5f9662291d7e9644dc2cee81f014775135db5ee26",
+      "winner_display_name": "JackJackVA",
+      "winner_nip05": "_@jjva.divine.video"
+    },
+    {
+      "period_key": "2025-12-29",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-28",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-12-27",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-26",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-25",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-12-24",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-23",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2025-12-22",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-12-21",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-20",
+      "winner_pubkey": "471a6c6c5ae98e431abf40f5ef2976ed5d19513e10d94365aecb11db40080d0d",
+      "winner_display_name": "Syre",
+      "winner_nip05": "_@syresthrone.divine.video",
+      "winner_picture": "https://media.divine.video/8c7ba0b917081271cc79fe24495e6178d6abdd5e1cdee52d53af8a21c5fd2b17"
+    },
+    {
+      "period_key": "2025-12-19",
+      "winner_pubkey": "471a6c6c5ae98e431abf40f5ef2976ed5d19513e10d94365aecb11db40080d0d",
+      "winner_display_name": "Syre",
+      "winner_nip05": "_@syresthrone.divine.video",
+      "winner_picture": "https://media.divine.video/8c7ba0b917081271cc79fe24495e6178d6abdd5e1cdee52d53af8a21c5fd2b17"
+    },
+    {
+      "period_key": "2025-12-18",
+      "winner_pubkey": "94de1de7a6aa7d6d8ae0d3a5f9662291d7e9644dc2cee81f014775135db5ee26",
+      "winner_display_name": "JackJackVA",
+      "winner_nip05": "_@jjva.divine.video"
+    },
+    {
+      "period_key": "2025-12-17",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-12-16",
+      "winner_pubkey": "ef7bf6bcca931707067924b5821ca92cdbe4968fdad8643f4fe6e02438276139",
+      "winner_display_name": "Eileen Mary O’Connell",
+      "winner_nip05": "_@eileenmaryoconnell.divine.video",
+      "winner_picture": "https://media.divine.video/5c79580ae7d755940c1a2e64b603f7176dd6fd3378b2eaba9f84d3f77998d262"
+    },
+    {
+      "period_key": "2025-12-15",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-12-14",
+      "winner_pubkey": "e1cc11327ad8a02c1a54f37f39f12338dee030d13cc748bb147fc98d099393ae",
+      "winner_display_name": "Adam",
+      "winner_name": "Adam",
+      "winner_nip05": "_@adam.divine.video",
+      "winner_picture": "https://cdn.divine.video/484ffd8afe9746252024ecbfcb130854094b45d53b686851b737b4f62c3e01ec.jpg"
+    },
+    {
+      "period_key": "2025-12-13",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-12",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-11",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-10",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-12-09",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-08",
+      "winner_pubkey": "cf4841027ecadce0f4dabdec9744b7340d847ea1743742e7bff4c7fa70ee6adc",
+      "winner_display_name": "Matthew Wheeler",
+      "winner_nip05": "_@mattlennial.divine.video",
+      "winner_picture": "https://media.divine.video/461bed9e5d29dd1e5dc54f93cbb3d969acad707af7e8d4f2a16d7579f1d647cf"
+    },
+    {
+      "period_key": "2025-12-07",
+      "winner_pubkey": "537468d77549c9136aefc1424a425a37def4e138854f6662001d868a6fa128d6"
+    },
+    {
+      "period_key": "2025-12-06",
+      "winner_pubkey": "79ba65f4f66947df166189f78a8ee29d2ba188dd777699ac21068cce6b34a243"
+    },
+    {
+      "period_key": "2025-12-05",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-04",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-03",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-02",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-12-01",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-11-30",
+      "winner_pubkey": "94de1de7a6aa7d6d8ae0d3a5f9662291d7e9644dc2cee81f014775135db5ee26",
+      "winner_display_name": "JackJackVA",
+      "winner_nip05": "_@jjva.divine.video"
+    },
+    {
+      "period_key": "2025-11-29",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-11-28",
+      "winner_pubkey": "9f47da7bd83fd1012912d622a76b91404d48460713bcbd412d22d751cd4af6a9"
+    },
+    {
+      "period_key": "2025-11-27",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-11-26",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-11-25",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-24",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2025-11-23",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-22",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-21",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-20",
+      "winner_pubkey": "7306f0459d42ed3b50926256710beb8ef031a80b659aa9ae819ec4fab4bd8812"
+    },
+    {
+      "period_key": "2025-11-19",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-18",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-17",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-11-16",
+      "winner_pubkey": "3c0bce38104c071946ebfe3994238b8ae180143ebf5783352d865b69baced3de"
+    },
+    {
+      "period_key": "2025-11-15",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-11-14",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-11-13",
+      "winner_pubkey": "1e24ab7869afc760eb486a660868b179c87ecee9ca3e22c51f61aeaad5fc9ebf"
+    }
+  ],
+  "diviner_of_the_week": [
+    {
+      "period_key": "2026-W14",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W13",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W12",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W11",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W10",
+      "winner_pubkey": "0bf3ac5b6cff80aba2508feda329d670bdc2407d36b571138971d959b4687b6b",
+      "winner_display_name": "againstri",
+      "winner_nip05": "_@againstri.divine.video",
+      "winner_picture": "https://media.divine.video/2538b84fe3cd6c296ea37079cdb5e8778e8d4a7b3d4f155f771114f7216e0927"
+    },
+    {
+      "period_key": "2026-W09",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W08",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W07",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-W06",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2026-W05",
+      "winner_pubkey": "f7991146581ed074cd5e5bd892adac15d1a2b45c15a561d5af228adde9fbc1be",
+      "winner_display_name": "Zombie mc",
+      "winner_name": "Zombie mc",
+      "winner_nip05": "_@fanners.zombiehitmen.com",
+      "winner_picture": "https://cdn.divine.video/a37e9d956b5140d78f9a3684283e0a1a1cf18a90e13874cdf59d2c3597a4bb5c.jpg"
+    },
+    {
+      "period_key": "2026-W03",
+      "winner_pubkey": "537468d77549c9136aefc1424a425a37def4e138854f6662001d868a6fa128d6"
+    },
+    {
+      "period_key": "2026-W02",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2026-W01",
+      "winner_pubkey": "012d39dbc3def774ebadd58ad6cffbf149f243a873e3cd9e4f00be7c4d346c76",
+      "winner_display_name": "Nicolas",
+      "winner_name": "GatoPencaXD",
+      "winner_nip05": "GatoPencaXD@nostrcheck.me",
+      "winner_picture": "https://blossom.primal.net/f22a1a9770127f3ab46255ff1de1194d2af495fc22fec5555d38352ded6d97e8.png"
+    },
+    {
+      "period_key": "2025-W52",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-W51",
+      "winner_pubkey": "94de1de7a6aa7d6d8ae0d3a5f9662291d7e9644dc2cee81f014775135db5ee26",
+      "winner_display_name": "JackJackVA",
+      "winner_nip05": "_@jjva.divine.video"
+    },
+    {
+      "period_key": "2025-W50",
+      "winner_pubkey": "2440b9ee2b09d173c2137d6a5fc760f812a2f26d6cdf15a69c3dc4b49b334b98",
+      "winner_display_name": "return_the_map",
+      "winner_name": "return_the_map",
+      "winner_nip05": "_@returnthemap.divine.video",
+      "winner_picture": "https://media.divine.video/32965da690f2ab31d75bc015fe781ab39176e6c4f8455f0fc4833d2096f8cc88"
+    },
+    {
+      "period_key": "2025-W49",
+      "winner_pubkey": "4d6414cf9e214dcd0dd8ed5b05d014574cb88496fc94d95d6d79095f67cf54ed",
+      "winner_display_name": "crumbs",
+      "winner_nip05": "_@craftycrumbs.divine.video",
+      "winner_picture": "https://media.divine.video/aa2d7a0bd15853110da2f400036ac5946a02bea300b1c5099c4481496926470f"
+    },
+    {
+      "period_key": "2025-W48",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    },
+    {
+      "period_key": "2025-W47",
+      "winner_pubkey": "7306f0459d42ed3b50926256710beb8ef031a80b659aa9ae819ec4fab4bd8812"
+    },
+    {
+      "period_key": "2025-W46",
+      "winner_pubkey": "3c0bce38104c071946ebfe3994238b8ae180143ebf5783352d865b69baced3de"
+    }
+  ],
+  "diviner_of_the_month": [
+    {
+      "period_key": "2026-03",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-02",
+      "winner_pubkey": "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb",
+      "winner_display_name": "improvising nate",
+      "winner_name": "improvising",
+      "winner_nip05": "_@improvisingnate.divine.video",
+      "winner_picture": "https://media.divine.video/e6692e2aad6779e8a395d0bcb95bac7d4dbc3d39eee062e37068e935f3dd0b9d"
+    },
+    {
+      "period_key": "2026-01",
+      "winner_pubkey": "963368c4f9c0cf140daab566d293530661c4d7d67d03802ba4a5a83fe57964b3",
+      "winner_display_name": "Bitcoin bengals",
+      "winner_nip05": "_@bitcoinbengals.divine.video",
+      "winner_picture": "https://media.divine.video/0786b1c8a082274161d845cbad069df7a037c7655509469f1d2704d320b8d047"
+    },
+    {
+      "period_key": "2025-12",
+      "winner_pubkey": "3f770d65d3a764a9c5cb503ae123e62ec7598ad035d836e2a810f3877a745b24",
+      "winner_name": "nobody"
+    },
+    {
+      "period_key": "2025-11",
+      "winner_pubkey": "1417d0b50e2c20e2e4a87b250baea8e9ce6b8a93e8c5b6caec03d8f501db0a7d",
+      "winner_display_name": "Jayson Potter",
+      "winner_nip05": "_@jaysonpotter.divine.video",
+      "winner_picture": "https://media.divine.video/9c7306deaeb2803446c90c9a149390e4f6e9297aa443afa007de7f7cf4d5f178"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 use divine_badges::awards::award_for_period_kind;
 use divine_badges::nostr::{
-    build_badge_award_tags, build_badge_definition_event_with_series, SignedNostrEvent,
+    build_badge_award_tags, build_badge_definition_event_with_series,
+    build_multi_badge_award_event, build_multi_badge_award_tags, SignedNostrEvent,
 };
 
 #[test]
@@ -41,6 +42,43 @@ fn signed_nostr_event_round_trips_through_persisted_json() {
     let decoded: SignedNostrEvent = serde_json::from_str(&json).unwrap();
 
     assert_eq!(decoded, event);
+}
+
+#[test]
+fn multi_badge_award_event_preserves_order_and_deduplicates_pubkeys() {
+    let event = build_multi_badge_award_event(
+        "30009:issuer:top-10-diviner-2026",
+        &["pk1", "pk2", "pk1", "pk3"],
+        "2026",
+    )
+    .unwrap();
+
+    assert_eq!(event.kind, 8);
+    assert_eq!(event.content, "");
+    assert_eq!(
+        event.tags,
+        vec![
+            vec![
+                String::from("a"),
+                String::from("30009:issuer:top-10-diviner-2026"),
+            ],
+            vec![String::from("p"), String::from("pk1")],
+            vec![String::from("p"), String::from("pk2")],
+            vec![String::from("p"), String::from("pk3")],
+            vec![String::from("period"), String::from("2026")],
+        ]
+    );
+}
+
+#[test]
+fn multi_badge_award_event_rejects_empty_recipients() {
+    assert!(
+        build_multi_badge_award_event("30009:issuer:top-10-diviner-2026", &[], "2026").is_err()
+    );
+    assert!(
+        build_multi_badge_award_tags("30009:issuer:top-10-diviner-2026", &["", "   "], "2026")
+            .is_err()
+    );
 }
 
 #[test]
