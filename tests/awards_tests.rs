@@ -1,5 +1,8 @@
 use chrono::{TimeZone, Utc};
-use divine_badges::awards::award_catalog;
+use divine_badges::awards::{
+    award_catalog, award_for_period_kind, showcase_2026_awards, DIVINER_OF_THE_YEAR_2026_AWARD,
+    TOP_10_DIVINER_2026_AWARD,
+};
 use divine_badges::divine_api::{
     build_diviner_candidates_url, parse_diviner_candidates_response, ranked_candidates_for_period,
     validate_diviner_candidates_response,
@@ -68,6 +71,43 @@ fn award_catalog_contains_three_fixed_creator_awards() {
     assert!(awards
         .iter()
         .any(|award| award.slug == "diviner_of_the_month"));
+}
+
+#[test]
+fn showcase_2026_awards_are_separate_from_recurring_catalog() {
+    assert_eq!(award_catalog().len(), 3);
+    assert_eq!(award_for_period_kind("year"), None);
+
+    let showcase = showcase_2026_awards();
+    assert_eq!(
+        showcase,
+        [DIVINER_OF_THE_YEAR_2026_AWARD, TOP_10_DIVINER_2026_AWARD]
+    );
+
+    assert_eq!(
+        DIVINER_OF_THE_YEAR_2026_AWARD.slug,
+        "diviner_of_the_year_2026"
+    );
+    assert_eq!(
+        DIVINER_OF_THE_YEAR_2026_AWARD.d_tag,
+        "diviner-of-the-year-2026"
+    );
+    assert_eq!(
+        DIVINER_OF_THE_YEAR_2026_AWARD.badge_name,
+        "Diviner of the Year 2026"
+    );
+    assert_eq!(
+        DIVINER_OF_THE_YEAR_2026_AWARD.description,
+        "Awarded to the #1 active Divine creator of 2026."
+    );
+
+    assert_eq!(TOP_10_DIVINER_2026_AWARD.slug, "top_10_diviner_2026");
+    assert_eq!(TOP_10_DIVINER_2026_AWARD.d_tag, "top-10-diviner-2026");
+    assert_eq!(TOP_10_DIVINER_2026_AWARD.badge_name, "Top 10 Diviner 2026");
+    assert_eq!(
+        TOP_10_DIVINER_2026_AWARD.description,
+        "Awarded to the Top 10 active Divine creators of 2026."
+    );
 }
 
 #[test]

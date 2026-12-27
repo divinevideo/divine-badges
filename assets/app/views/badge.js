@@ -57,6 +57,8 @@ const BADGE_META = {
   "diviner-of-the-day": { mark: "D", variant: "day", kind: "Daily badge" },
   "diviner-of-the-week": { mark: "W", variant: "week", kind: "Weekly badge" },
   "diviner-of-the-month": { mark: "M", variant: "month", kind: "Monthly badge" },
+  "diviner-of-the-year-2026": { mark: "26", variant: "year", kind: "2026 Award" },
+  "top-10-diviner-2026": { mark: "10", variant: "top10", kind: "2026 Top 10" },
 };
 
 let signer = null;
