@@ -109,6 +109,12 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
             snapshot.period_start_utc, snapshot.period_end_utc
         )));
     }
+    if snapshot.status == ShowcaseStatus::Final && snapshot.as_of_utc < snapshot.period_end_utc {
+        return Err(AppError::Config(format!(
+            "final showcase snapshot as_of_utc ({}) must not be before period_end_utc ({})",
+            snapshot.as_of_utc, snapshot.period_end_utc
+        )));
+    }
     if snapshot.entries.len() != SHOWCASE_2026_COUNT {
         return Err(AppError::Config(format!(
             "showcase snapshot must contain exactly {SHOWCASE_2026_COUNT} entries, got {}",
@@ -135,9 +141,9 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
             )));
         }
 
-        if !is_64_ascii_hex(&entry.pubkey) {
+        if !is_64_lowercase_hex(&entry.pubkey) {
             return Err(entry_error(
-                "pubkey must contain exactly 64 ASCII hexadecimal characters",
+                "pubkey must contain exactly 64 lowercase ASCII hexadecimal characters",
             ));
         }
         let pubkey_bytes = hex::decode(&entry.pubkey)
@@ -163,9 +169,9 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
         validate_picture_url(&entry.picture).map_err(|msg| entry_error(&msg))?;
 
         if let Some(video) = &entry.top_video {
-            if !is_64_ascii_hex(&video.event_id) {
+            if !is_64_lowercase_hex(&video.event_id) {
                 return Err(entry_error(
-                    "top_video.event_id must contain exactly 64 ASCII hexadecimal characters",
+                    "top_video.event_id must contain exactly 64 lowercase ASCII hexadecimal characters",
                 ));
             }
         }
@@ -184,8 +190,11 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
     Ok(())
 }
 
-fn is_64_ascii_hex(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+fn is_64_lowercase_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn validate_picture_url(value: &str) -> Result<(), String> {

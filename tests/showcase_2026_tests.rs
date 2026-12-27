@@ -1,4 +1,5 @@
 use divine_badges::eligibility::DIVINER_AWARD_EXCLUDED_PUBKEYS;
+use divine_badges::error::AppError;
 use divine_badges::showcase_2026::{
     embedded_showcase_2026, parse_and_validate_showcase_snapshot, Showcase2026Snapshot,
     ShowcaseStatus, TopVideoHighlight, DIVINE_HQ_PUBKEY, SHOWCASE_2026_COUNT, SHOWCASE_2026_KEY,
@@ -160,8 +161,9 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
 
     let mut final_status = valid_snapshot_json();
     final_status["status"] = serde_json::json!("final");
+    final_status["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
     let parsed_final = parse_and_validate_showcase_snapshot(&final_status.to_string())
-        .expect("final status should be valid");
+        .expect("final status at period_end_utc should be valid");
     assert_eq!(parsed_final.status, ShowcaseStatus::Final);
 
     let mut bad_status = valid_snapshot_json();
@@ -172,6 +174,55 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
     whitespace_picture["entries"][0]["picture"] =
         serde_json::json!(" https://media.divine.video/avatar.png");
     assert!(parse_and_validate_showcase_snapshot(&whitespace_picture.to_string()).is_err());
+}
+
+#[test]
+fn rejects_uppercase_hex_pubkey_and_top_video_event_id() {
+    let mut upper_pubkey = valid_snapshot_json();
+    let rank_1_pubkey_upper = upper_pubkey["entries"][0]["pubkey"]
+        .as_str()
+        .unwrap()
+        .to_ascii_uppercase();
+    upper_pubkey["entries"][0]["pubkey"] = serde_json::json!(rank_1_pubkey_upper);
+    assert!(matches!(
+        parse_and_validate_showcase_snapshot(&upper_pubkey.to_string()),
+        Err(AppError::Config(_))
+    ));
+
+    let mut upper_video_id = valid_snapshot_json();
+    let rank_1_video_upper = upper_video_id["entries"][0]["top_video"]["event_id"]
+        .as_str()
+        .unwrap()
+        .to_ascii_uppercase();
+    upper_video_id["entries"][0]["top_video"]["event_id"] = serde_json::json!(rank_1_video_upper);
+    assert!(matches!(
+        parse_and_validate_showcase_snapshot(&upper_video_id.to_string()),
+        Err(AppError::Config(_))
+    ));
+}
+
+#[test]
+fn rejects_final_snapshot_with_as_of_before_period_end() {
+    let mut premature_final = valid_snapshot_json();
+    premature_final["status"] = serde_json::json!("final");
+    // Embedded fixture has as_of_utc 2026-12-27T00:00:00Z < period_end_utc 2027-01-01T00:00:00Z.
+    assert!(matches!(
+        parse_and_validate_showcase_snapshot(&premature_final.to_string()),
+        Err(AppError::Config(_))
+    ));
+
+    let mut one_second_early = valid_snapshot_json();
+    one_second_early["status"] = serde_json::json!("final");
+    one_second_early["as_of_utc"] = serde_json::json!("2026-12-31T23:59:59Z");
+    assert!(matches!(
+        parse_and_validate_showcase_snapshot(&one_second_early.to_string()),
+        Err(AppError::Config(_))
+    ));
+
+    let mut exact_boundary = valid_snapshot_json();
+    exact_boundary["status"] = serde_json::json!("final");
+    exact_boundary["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
+    assert!(parse_and_validate_showcase_snapshot(&exact_boundary.to_string()).is_ok());
 }
 
 #[test]

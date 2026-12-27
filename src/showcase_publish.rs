@@ -103,6 +103,13 @@ where
         ));
     }
 
+    if !dry_run && clock.now() < snapshot.period_end_utc {
+        return Err(AppError::Config(format!(
+            "cannot publish 2026 showcase before period_end_utc ({})",
+            snapshot.period_end_utc
+        )));
+    }
+
     let year_coordinate = format!(
         "30009:{issuer_pubkey}:{}",
         DIVINER_OF_THE_YEAR_2026_AWARD.d_tag

@@ -296,8 +296,9 @@ mod wasm_entry {
             .url()
             .ok()
             .map(|url| {
-                url.query_pairs()
-                    .any(|(key, value)| key == "dry_run" && matches!(value.as_ref(), "1" | "true"))
+                url.query_pairs().any(|(key, value)| {
+                    key == "dry_run" && matches!(value.as_ref(), "" | "1" | "true")
+                })
             })
             .unwrap_or(false);
 
@@ -305,10 +306,21 @@ mod wasm_entry {
             Ok(snapshot) => snapshot,
             Err(error) => return Response::error(error.to_string(), 500),
         };
+        let clock = SystemClock;
 
         if !dry_run && snapshot.status != ShowcaseStatus::Final {
             return Response::error(
                 "cannot publish 2026 showcase while snapshot status is preview",
+                409,
+            );
+        }
+
+        if !dry_run && clock.now() < snapshot.period_end_utc {
+            return Response::error(
+                format!(
+                    "cannot publish 2026 showcase before period_end_utc ({})",
+                    snapshot.period_end_utc
+                ),
                 409,
             );
         }
@@ -325,17 +337,16 @@ mod wasm_entry {
         };
         let issuer_pubkey = publisher.public_key();
 
-        let discord_webhook_url = match binding_string(&env, "DISCORD_WEBHOOK_URL") {
-            Ok(value) => value,
-            Err(_) if dry_run => String::new(),
-            Err(_) => return Response::error("discord webhook url not configured", 500),
+        let discord_webhook_url = match optional_nonempty_binding(&env, "DISCORD_WEBHOOK_URL") {
+            Some(value) => value,
+            None if dry_run => String::new(),
+            None => return Response::error("discord webhook url not configured", 500),
         };
         let discord = WasmDiscordClient::new(discord_webhook_url);
 
         let (engagement_enabled, campaigns) = engagement_client_from_env(&env);
         let database = env.d1("DB")?;
         let repository = D1AwardRepository::new(database);
-        let clock = SystemClock;
 
         match publish_showcase_2026(
             &snapshot,

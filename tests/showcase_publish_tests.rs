@@ -277,6 +277,7 @@ fn preview_snapshot() -> Showcase2026Snapshot {
 fn final_snapshot() -> Showcase2026Snapshot {
     let mut snapshot = embedded_showcase_2026().expect("embedded snapshot should be valid");
     snapshot.status = ShowcaseStatus::Final;
+    snapshot.as_of_utc = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
     snapshot
 }
 
@@ -308,6 +309,64 @@ fn live_publish_rejects_preview_snapshot_before_any_side_effects() {
     ));
 
     assert!(result.is_err());
+    assert_eq!(*repo.load_or_create_calls.borrow(), 0);
+    assert!(publisher.definitions.borrow().is_empty());
+    assert!(publisher.single_awards.borrow().is_empty());
+    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(discord.messages.borrow().is_empty());
+    assert!(campaigns.created.borrow().is_empty());
+}
+
+#[test]
+fn live_publish_rejects_final_snapshot_before_period_end_without_side_effects() {
+    let snapshot = final_snapshot();
+    let before_period_end_clock = FixedClock {
+        now: Utc.with_ymd_and_hms(2026, 12, 31, 23, 59, 59).unwrap(),
+    };
+    let repo = FakeShowcaseRepo::default();
+    let publisher = FakePublisher::default();
+    let discord = FakeDiscord::default();
+    let campaigns = FakeCampaignClient::default();
+
+    let live_result = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &before_period_end_clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ));
+
+    assert!(matches!(live_result, Err(AppError::Config(_))));
+    assert_eq!(*repo.load_or_create_calls.borrow(), 0);
+    assert!(publisher.definitions.borrow().is_empty());
+    assert!(publisher.single_awards.borrow().is_empty());
+    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(discord.messages.borrow().is_empty());
+    assert!(campaigns.created.borrow().is_empty());
+
+    let dry_run_outcome = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        true,
+        SHOWCASE_URL,
+        true,
+        &before_period_end_clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ))
+    .expect("dry run must still succeed before period_end_utc");
+
+    let ShowcasePublishOutcome::DryRun(preview) = dry_run_outcome else {
+        panic!("expected DryRun outcome");
+    };
+    assert_eq!(preview.status, ShowcaseStatus::Final);
     assert_eq!(*repo.load_or_create_calls.borrow(), 0);
     assert!(publisher.definitions.borrow().is_empty());
     assert!(publisher.single_awards.borrow().is_empty());

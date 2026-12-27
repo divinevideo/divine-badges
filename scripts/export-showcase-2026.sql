@@ -198,8 +198,8 @@ WITH
         SELECT
             lower(toString(v.pubkey)) AS pubkey,
             uniqExact(v.d_tag) AS videos_2026,
-            argMax(lower(toString(v.id)), (v.views, v.reactions, v.created_at)) AS top_video_event_id,
-            argMax(v.title, (v.views, v.reactions, v.created_at)) AS top_video_title
+            argMax(lower(toString(v.id)), (v.views, v.reactions, v.created_at, lower(toString(v.id)))) AS top_video_event_id,
+            argMax(v.title, (v.views, v.reactions, v.created_at, lower(toString(v.id)))) AS top_video_title
         FROM nostr.video_stats_snapshot AS v
         WHERE v.kind IN (34235, 34236)
           AND v.created_at >= period_start
