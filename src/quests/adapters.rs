@@ -55,6 +55,7 @@ impl EarliestEventLookup for RelayEarliestEventLookup<'_> {
 
 /// Answers `Unknown` until Keycast offers a scoped minor-status read
 /// (divinevideo/divine-badges#37), so every account gets the standard schedule.
+// TODO(divinevideo/divine-badges#37): Replace the stub before enabling quests.
 pub struct StubAccountProtection;
 
 #[async_trait(?Send)]

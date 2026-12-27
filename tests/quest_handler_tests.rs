@@ -155,6 +155,7 @@ fn active_progress_matches_fixture_shape() {
     assert_eq!(day(&progress, 3)["state"], "open");
     assert_eq!(day(&progress, 4)["state"], "locked");
     assert_eq!(day(&progress, 3)["target"], 5);
+    assert_eq!(day(&progress, 20)["questId"], day(&expected, 20)["questId"]);
 }
 
 #[test]
@@ -180,6 +181,16 @@ fn holdout_and_not_eligible_omit_days() {
         old.progress(joined()),
         serde_json::json!({"version": 1, "status": "not_eligible"})
     );
+    for world in [holdout, old] {
+        let accounts = world.repo.accounts.borrow();
+        let account = &accounts[&world.pubkey];
+        assert_eq!(account.tz, "UTC");
+        assert_eq!(account.enroll_tz, "UTC");
+        assert_eq!(
+            account.deadline,
+            Utc.with_ymd_and_hms(2027, 1, 4, 0, 0, 0).unwrap()
+        );
+    }
 }
 
 #[test]

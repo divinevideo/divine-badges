@@ -58,15 +58,14 @@ mod wasm_client {
             connection.send(&serde_json::json!(["EVENT", event]))?;
 
             while let Some(message) = connection.messages.next().await {
-                if let Some(challenge) = auth_challenge(&message)? {
-                    self.authenticate(&connection, &challenge)?;
-                    continue;
-                }
-
                 if message.starts_with("__CLOSE__") {
                     return Err(AppError::Relay(format!(
                         "relay closed before acknowledging event: {message}"
                     )));
+                }
+                if let Some(challenge) = auth_challenge(&message)? {
+                    self.authenticate(&connection, &challenge)?;
+                    continue;
                 }
 
                 if let Some(ok) = ok_response(&message, &event.id)? {
@@ -100,15 +99,15 @@ mod wasm_client {
                 let mut retry_requested = false;
                 let mut retried = false;
                 while let Some(message) = connection.messages.next().await {
-                    if let Some(challenge) = auth_challenge(&message)? {
-                        auth_event_id = Some(self.authenticate(&connection, &challenge)?);
-                        authenticated = false;
-                        continue;
-                    }
                     if message.starts_with("__CLOSE__") {
                         return Err(AppError::Relay(format!(
                             "relay closed during query: {message}"
                         )));
+                    }
+                    if let Some(challenge) = auth_challenge(&message)? {
+                        auth_event_id = Some(self.authenticate(&connection, &challenge)?);
+                        authenticated = false;
+                        continue;
                     }
                     if let Some(id) = &auth_event_id {
                         if let Some((accepted, reason)) = ok_response(&message, id)? {

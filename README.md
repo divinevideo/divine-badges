@@ -110,7 +110,7 @@ The Worker serves the quest API defined by the contract in divinevideo/divine-mo
 | `POST /reports` | Records an app-confirmed quest as done |
 | `PUT /featuring` | Saves a finisher's New Diviners choice |
 
-Every request is authenticated with NIP-98: the signer is the account. The routes stay off until `QUESTS_ENABLED` is `"true"`. In this first slice, public quests never become done and no quest badges are awarded; see `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
+Every request uses NIP-98 and the signer is the account. Keep `QUESTS_ENABLED` off until public quest verification and awards ship and the scoped Keycast minor-status lookup (divinevideo/keycast#481) replaces `StubAccountProtection`. The stub gives every account the standard schedule, including minors. See `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
 
 A successful `PUT /featuring` returns 204. A withdrawal takes effect immediately. For the next 120 seconds, including the last second, a new opt-in returns 409 with code `featuring_conflict`. This covers the full NIP-98 clock tolerance across devices. Refresh progress and ask for a new choice after the window. Never retry an opt-in automatically.
 

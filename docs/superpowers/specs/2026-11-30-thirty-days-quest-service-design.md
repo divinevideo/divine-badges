@@ -23,7 +23,7 @@ The service ships in three slices, each as its own PR against #37. This document
 | 2. Public quests | Checking public quests from relay events on each progress call and from the cron, plus counted targets and spam limits |
 | 3. Awards | The five badge definitions and kind 8 awards, using the same "prepare and claim, then publish" flow as the Diviner awards |
 
-After slice 1, public quests show as `open` but never become `done`, and `awards` is always `[]`. Everything stays behind the kill switch until slices 2 and 3 land.
+After slice 1, public quests show as `open` but never become `done`, and `awards` is always `[]`. Everything stays behind the kill switch until slices 2 and 3 land and the scoped Keycast lookup replaces the stub.
 
 ## Goals
 
@@ -82,7 +82,7 @@ The new migration is `0010_quests.sql`:
 - `quest_completions`: `pubkey`, `day`, `quest_id`, `source` (`app`, `public` or `referral`), `on_time`, `completed_at`. The primary key is `(pubkey, day)`, so a completion is written once.
 - `quest_day_unlocks`: `pubkey`, `day`, `on_time_until`. Written once per day when it unlocks.
 
-Retention has no expiry. The account table holds one row per account that opens the quest, including holdout and ineligible accounts. Completions and unlocks hold at most 30 rows per participating account. The schedule is a fixed seed.
+Retention has no expiry. The account table holds one row per account that opens the quest, including holdout and ineligible accounts. Those two cohorts use UTC for the unused calendar fields so the service does not retain their local zones. Completions and unlocks hold at most 30 rows per participating account. The schedule is a fixed seed.
 
 **Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0010` before the merge that ships it.
 
