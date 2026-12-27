@@ -58,6 +58,13 @@ pub async fn enroll_or_load(
     } else {
         Cohort::Quest
     };
+    // Nonparticipants have no local calendar. Keep their cohort without
+    // retaining their location in either zone field or the derived dates.
+    let tz = if cohort == Cohort::Quest {
+        tz
+    } else {
+        chrono_tz::UTC
+    };
     let (join_date, deadline) = join(now, tz);
     let account = QuestAccount {
         pubkey: pubkey.to_string(),

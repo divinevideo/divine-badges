@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 use crate::awards::AwardDefinition;
 use crate::engagement::AutomatedCampaign;
@@ -149,6 +150,102 @@ pub trait CreatorPeriodStatsClient {
 }
 
 #[async_trait(?Send)]
+pub trait PeriodTopVideosClient {
+    async fn top_videos_for_period(
+        &self,
+        author_pubkey: &str,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        limit: usize,
+    ) -> Result<Vec<crate::divine_api::PeriodVideoThumb>, AppError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowcasePublicationRecord {
+    pub showcase_key: String,
+    pub year_definition_event_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub prepared_year_award_event: Option<String>,
+    pub year_award_event_id: Option<String>,
+    pub top10_definition_event_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub prepared_top10_award_event: Option<String>,
+    pub top10_award_event_id: Option<String>,
+    pub discord_sent_at: Option<String>,
+    pub winner_push_sent_at: Option<String>,
+    pub broadcast_push_sent_at: Option<String>,
+}
+
+#[async_trait(?Send)]
+pub trait ShowcaseRepository {
+    async fn load_or_create_publication(
+        &self,
+        showcase_key: &str,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
+
+    async fn record_year_definition(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn claim_prepared_year_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
+
+    async fn record_year_award(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_top10_definition(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn claim_prepared_top10_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
+
+    async fn record_top10_award(
+        &self,
+        showcase_key: &str,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_discord_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_winner_push_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+
+    async fn record_broadcast_push_sent(
+        &self,
+        showcase_key: &str,
+        sent_at: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+}
+
+#[async_trait(?Send)]
 pub trait BadgePublisher {
     async fn publish_definition(
         &self,
@@ -165,6 +262,13 @@ pub trait BadgePublisher {
     ) -> Result<SignedNostrEvent, AppError>;
 
     async fn publish_prepared_award(&self, event: &SignedNostrEvent) -> Result<String, AppError>;
+
+    fn prepare_multi_award(
+        &self,
+        badge_coordinate: &str,
+        winner_pubkeys: &[&str],
+        period_key: &str,
+    ) -> Result<SignedNostrEvent, AppError>;
 }
 
 #[async_trait(?Send)]
@@ -200,7 +304,14 @@ pub trait QuestRepository {
         max_day: u8,
         unlocks: &[DayUnlock],
     ) -> Result<bool, AppError>;
-    async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError>;
+    /// False when a withdrawal prevents this opt-in. Use the server time
+    /// at NIP-98 verification, independent of the device clock and write time.
+    async fn set_featuring(
+        &self,
+        pubkey: &str,
+        opt_in: bool,
+        received_at: DateTime<Utc>,
+    ) -> Result<bool, AppError>;
     async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError>;
     async fn load_completions(&self, pubkey: &str) -> Result<Vec<Completion>, AppError>;
     /// True when this call wrote the completion.

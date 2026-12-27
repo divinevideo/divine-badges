@@ -75,6 +75,7 @@ Non-secret settings are committed as `[vars]` in `wrangler.toml`:
 | `DIVINE_RELAY_URL` | Nostr relay the issuer publishes badge events to |
 | `DIVINE_BADGE_IMAGE_URL` | Default badge artwork used when seeding definitions |
 | `DIVINE_CREATOR_BASE_URL` | Base URL for winner creator links on the landing page |
+| `DIVINE_SERIES_CURATOR_PUBKEY` | Optional 64-hex curator pubkey for official highlight series playlists (`kind:30005`, `diviner-of-the-{day,week,month}`); when set, links each award section on `/` to `/list/<curator>/<d_tag>` and attaches a `series` `a`-tag to published badge definitions |
 | `ENGAGEMENT_API_BASE_URL` | Base URL for the divine-engagement campaign API; empty, or either Access secret below missing, disables campaign creation |
 | `QUESTS_ENABLED` | Kill switch for the 30 Days of Divine quest routes; anything but `"true"` makes every `/v1/quests/` route answer 404 before touching D1 or the relay. Defaults to `"false"` |
 | `QUEST_HOLDOUT_PERCENT` | Share of new accounts (0-100) placed in the measurement holdout that gets no quest. Defaults to `10` |
@@ -109,9 +110,11 @@ The Worker serves the quest API defined by the contract in divinevideo/divine-mo
 | `POST /reports` | Records an app-confirmed quest as done |
 | `PUT /featuring` | Saves a finisher's New Diviners choice |
 
-Every request is authenticated with NIP-98: the signer is the account. The routes stay off until `QUESTS_ENABLED` is `"true"`. In this first slice, public quests never become done and no quest badges are awarded; see `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
+Every request uses NIP-98 and the signer is the account. Keep `QUESTS_ENABLED` off until public quest verification and awards ship and the scoped Keycast minor-status lookup (divinevideo/keycast#481) replaces `StubAccountProtection`. The stub gives every account the standard schedule, including minors. See `docs/superpowers/specs/2026-11-30-thirty-days-quest-service-design.md`.
 
-The quest tables come from migration `0009_quests.sql`. Apply it to the shared D1 database, as described under Deployment, before merging the change that adds it.
+A successful `PUT /featuring` returns 204. A withdrawal takes effect immediately. For the next 120 seconds, including the last second, a new opt-in returns 409 with code `featuring_conflict`. This covers the full NIP-98 clock tolerance across devices. Refresh progress and ask for a new choice after the window. Never retry an opt-in automatically.
+
+The quest tables come from migration `0010_quests.sql`. Apply it to the shared D1 database, as described under Deployment, before merging the change that adds it.
 
 ## Deployment
 

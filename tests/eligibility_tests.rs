@@ -1,7 +1,8 @@
 use chrono::{Duration, TimeZone, Utc};
 use divine_badges::eligibility::{
     is_candidate_active_for_period, is_diviner_award_excluded_creator,
-    DIVINER_AWARD_EXCLUDED_PUBKEYS,
+    is_diviner_award_hidden_creator, migrated_creator_account, CREATOR_ACCOUNT_MIGRATIONS,
+    DIVINER_AWARD_EXCLUDED_PUBKEYS, DIVINER_AWARD_HIDDEN_PUBKEYS,
 };
 use divine_badges::nip19::encode_npub;
 use std::collections::BTreeSet;
@@ -30,6 +31,29 @@ fn founder_exclusion_is_case_insensitive_and_other_pubkeys_remain_eligible() {
 
     assert!(is_diviner_award_excluded_creator(founder));
     assert!(!is_diviner_award_excluded_creator(creator));
+    assert!(!is_diviner_award_hidden_creator(founder));
+    assert!(!is_diviner_award_hidden_creator(creator));
+
+    for hidden in DIVINER_AWARD_HIDDEN_PUBKEYS {
+        assert!(is_diviner_award_hidden_creator(hidden));
+        assert!(is_diviner_award_hidden_creator(
+            &hidden.to_ascii_uppercase()
+        ));
+        assert!(is_diviner_award_excluded_creator(hidden));
+    }
+
+    for migration in CREATOR_ACCOUNT_MIGRATIONS {
+        assert_eq!(
+            migrated_creator_account(migration.old_pubkey).map(|m| m.new_pubkey),
+            Some(migration.new_pubkey)
+        );
+        assert_eq!(
+            migrated_creator_account(&migration.old_pubkey.to_ascii_uppercase())
+                .map(|m| m.new_pubkey),
+            Some(migration.new_pubkey)
+        );
+        assert_eq!(migrated_creator_account(migration.new_pubkey), None);
+    }
 }
 
 #[test]

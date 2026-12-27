@@ -13,6 +13,7 @@ use divine_badges::quests::model::{Completion, DayUnlock, QuestAccount, Schedule
 #[derive(Default)]
 pub struct FakeQuestRepo {
     pub fail_account_reads: Cell<bool>,
+    pub featuring_withdrawals: RefCell<HashMap<String, i64>>,
     pub accounts: RefCell<HashMap<String, QuestAccount>>,
     pub schedule: RefCell<Vec<ScheduleEntry>>,
     pub completions: RefCell<HashMap<String, Vec<Completion>>>,
@@ -72,11 +73,28 @@ impl QuestRepository for FakeQuestRepo {
         Ok(true)
     }
 
-    async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError> {
-        if let Some(account) = self.accounts.borrow_mut().get_mut(pubkey) {
-            account.featuring_opt_in = opt_in;
+    async fn set_featuring(
+        &self,
+        pubkey: &str,
+        opt_in: bool,
+        received_at: DateTime<Utc>,
+    ) -> Result<bool, AppError> {
+        use divine_badges::quests::repository::FEATURING_WINDOW_SECONDS;
+        let mut accounts = self.accounts.borrow_mut();
+        let Some(account) = accounts.get_mut(pubkey) else {
+            return Ok(false);
+        };
+        let mut withdrawals = self.featuring_withdrawals.borrow_mut();
+        if !opt_in {
+            withdrawals.insert(pubkey.to_owned(), received_at.timestamp());
+        } else if withdrawals
+            .get(pubkey)
+            .is_some_and(|at| received_at.timestamp() <= at + FEATURING_WINDOW_SECONDS as i64)
+        {
+            return Ok(false);
         }
-        Ok(())
+        account.featuring_opt_in = opt_in;
+        Ok(true)
     }
 
     async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError> {
@@ -154,7 +172,7 @@ impl AccountProtection for FakeProtection {
 /// The schedule rows the migration seeds.
 pub fn seeded_schedule() -> Vec<ScheduleEntry> {
     use divine_badges::quests::model::{Confirmation, Variant};
-    include_str!("../../migrations/0009_quests.sql")
+    include_str!("../../migrations/0010_quests.sql")
         .lines()
         .map(str::trim)
         .filter(|line| {

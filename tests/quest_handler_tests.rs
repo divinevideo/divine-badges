@@ -155,6 +155,7 @@ fn active_progress_matches_fixture_shape() {
     assert_eq!(day(&progress, 3)["state"], "open");
     assert_eq!(day(&progress, 4)["state"], "locked");
     assert_eq!(day(&progress, 3)["target"], 5);
+    assert_eq!(day(&progress, 20)["questId"], day(&expected, 20)["questId"]);
 }
 
 #[test]
@@ -180,6 +181,16 @@ fn holdout_and_not_eligible_omit_days() {
         old.progress(joined()),
         serde_json::json!({"version": 1, "status": "not_eligible"})
     );
+    for world in [holdout, old] {
+        let accounts = world.repo.accounts.borrow();
+        let account = &accounts[&world.pubkey];
+        assert_eq!(account.tz, "UTC");
+        assert_eq!(account.enroll_tz, "UTC");
+        assert_eq!(
+            account.deadline,
+            Utc.with_ymd_and_hms(2027, 1, 4, 0, 0, 0).unwrap()
+        );
+    }
 }
 
 #[test]
@@ -380,6 +391,7 @@ fn featuring_before_finished_is_403() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ));
     assert_eq!(result.unwrap_err(), QuestError::NotFinished);
 }
@@ -392,6 +404,7 @@ fn featuring_returns_unavailable_when_the_account_read_fails() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ));
     assert_eq!(result.unwrap_err(), QuestError::Unavailable);
 }
@@ -405,14 +418,50 @@ fn featuring_after_finished_saves_choice() {
         &world.deps(),
         &world.pubkey,
         br#"{"optIn":true}"#,
+        day_at(30),
     ))
     .unwrap();
     assert!(world.repo.accounts.borrow()[&world.pubkey].featuring_opt_in);
     assert_eq!(world.progress(day_at(30))["featuringOptIn"], true);
     for body in [r#"{"optIn":"yes"}"#, "[false]"] {
-        let bad = block_on(put_featuring(&world.deps(), &world.pubkey, body.as_bytes()));
+        let bad = block_on(put_featuring(
+            &world.deps(),
+            &world.pubkey,
+            body.as_bytes(),
+            day_at(30),
+        ));
         assert_eq!(bad.unwrap_err(), QuestError::InvalidRequest);
     }
+}
+
+#[test]
+fn featuring_withdrawal_rejects_ambiguous_opt_ins_and_allows_a_fresh_choice() {
+    let world = World::new();
+    world.progress(joined());
+    world.complete_all();
+    let save = |opt_in: bool, offset| {
+        let body = format!(r#"{{"optIn":{opt_in}}}"#);
+        block_on(put_featuring(
+            &world.deps(),
+            &world.pubkey,
+            body.as_bytes(),
+            day_at(30) + Duration::seconds(offset),
+        ))
+    };
+
+    // Even a withdrawal of the default false choice must invalidate pending opt-ins.
+    save(false, 0).unwrap();
+    for offset in [-10, 0, 1, 120] {
+        let error = save(true, offset).unwrap_err();
+        assert_eq!(error.status(), 409);
+        assert_eq!(error.code(), "featuring_conflict");
+        assert_eq!(world.progress(day_at(30))["featuringOptIn"], false);
+    }
+    save(true, 121).unwrap();
+    save(true, 121).unwrap();
+    assert_eq!(world.progress(day_at(30))["featuringOptIn"], true);
+    save(false, 121).unwrap();
+    assert_eq!(world.progress(day_at(30))["featuringOptIn"], false);
 }
 
 #[test]

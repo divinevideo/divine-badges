@@ -5,7 +5,7 @@ use crate::digest::{digest_campaign, fetch_all_stats};
 use crate::discord::{build_announcement_message, build_legacy_announcement_message};
 use crate::eligibility::{
     is_candidate_active_for_period, is_diviner_award_excluded_creator,
-    DIVINER_AWARD_EXCLUDED_PUBKEYS,
+    DIVINER_AWARD_EXCLUDED_PUBKEYS, DIVINER_AWARD_HIDDEN_PUBKEYS,
 };
 use crate::engagement::{broadcast_campaign, winner_campaign};
 use crate::error::AppError;
@@ -118,7 +118,9 @@ where
                 .ranked_candidates(
                     period.start,
                     period.end,
-                    CANDIDATE_WINDOW + DIVINER_AWARD_EXCLUDED_PUBKEYS.len(),
+                    CANDIDATE_WINDOW
+                        + DIVINER_AWARD_EXCLUDED_PUBKEYS.len()
+                        + DIVINER_AWARD_HIDDEN_PUBKEYS.len(),
                 )
                 .await
             {

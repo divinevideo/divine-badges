@@ -29,7 +29,7 @@ class PublicCompletion(unittest.TestCase):
     def test_day_one_replay_preserves_one_credit(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
-        db.executescript((ROOT / "migrations/0009_quests.sql").read_text())
+        db.executescript((ROOT / "migrations/0010_quests.sql").read_text())
         day = json.loads(FIXTURE.read_text())["days"][0]
         self.assertEqual((day["day"], day["confirmation"]), (1, "public"))
         self.assertEqual(

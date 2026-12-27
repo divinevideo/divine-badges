@@ -23,7 +23,7 @@ The service ships in three slices, each as its own PR against #37. This document
 | 2. Public quests | Checking public quests from relay events on each progress call and from the cron, plus counted targets and spam limits |
 | 3. Awards | The five badge definitions and kind 8 awards, using the same "prepare and claim, then publish" flow as the Diviner awards |
 
-After slice 1, public quests show as `open` but never become `done`, and `awards` is always `[]`. Everything stays behind the kill switch until slices 2 and 3 land.
+After slice 1, public quests show as `open` but never become `done`, and `awards` is always `[]`. Everything stays behind the kill switch until slices 2 and 3 land and the scoped Keycast lookup replaces the stub.
 
 ## Goals
 
@@ -50,7 +50,7 @@ Each of these is my call, and the reasons follow. Liz confirmed the first two on
    - *Why:* nothing in Divine records an account's creation time for every kind of account. A user who brings their own key has no Keycast row. "No events older than 48 hours" approximates "new" using data every account has.
    - *Failure:* if the relay query fails, the request returns 503 and nothing is stored, so the next call tries again.
 2. **Protected accounts.** These get the alternative quests. A port, `AccountProtection`, answers `Protected`, `NotProtected` or `Unknown`:
-   - Until Keycast ships a scoped read endpoint (see #37), the only adapter is a stub that answers `Unknown`.
+   - The stub answers `Unknown` until this Worker integrates the scoped read from divinevideo/keycast#482.
    - A lookup error is treated as `Protected`, i.e. fail closed.
    - `Unknown` (no Keycast row, or no adapter configured) is treated as `NotProtected`. That matches how the app gates DMs today. Liz confirmed this product decision.
    - Protection is re-checked on every progress call. A day already completed keeps the quest id it was completed under.
@@ -70,18 +70,21 @@ Each of these is my call, and the reasons follow. Liz confirmed the first two on
    - For POST and PUT, it must carry a `payload` tag equal to the sha256 of the body.
    - Any failure gets `401 unauthorized`.
 
+9. **Featuring consent.** The v1 body has only `optIn`. D1 records the time of every withdrawal, even when the stored value was already false. A signature from a device 60 seconds ahead can still be accepted 60 seconds after its timestamp. D1 therefore accepts an opt-in only if the Worker received it more than 120 seconds after the latest withdrawal, or there has been no withdrawal. The comparison uses the server time of header verification, before reading the body or waiting for D1. The check and write are one SQL statement.
+   - A conflicting opt-in returns `409 featuring_conflict`. The mobile client can treat this as an unknown error until it adds specific handling. It must obtain a new choice before sending a new opt-in.
+
 ## Data
 
-The new migration is `0009_quests.sql`:
+The new migration is `0010_quests.sql`:
 
-- `quest_accounts`: `pubkey` (primary key), `cohort` (`quest`, `holdout` or `not_eligible`), `tz`, `enroll_tz`, `join_date`, `joined_at`, `deadline`, `max_day`, `featuring_opt_in`, `created_at` and `updated_at`.
+- `quest_accounts`: `pubkey` (primary key), `cohort` (`quest`, `holdout` or `not_eligible`), `tz`, `enroll_tz`, `join_date`, `joined_at`, `deadline`, `max_day`, `featuring_opt_in`, `featuring_withdrawn_at`, `created_at` and `updated_at`.
 - `quest_schedule`: as described in decision 5.
 - `quest_completions`: `pubkey`, `day`, `quest_id`, `source` (`app`, `public` or `referral`), `on_time`, `completed_at`. The primary key is `(pubkey, day)`, so a completion is written once.
 - `quest_day_unlocks`: `pubkey`, `day`, `on_time_until`. Written once per day when it unlocks.
 
-Retention has no expiry. The account table holds one row per account that opens the quest, including holdout and ineligible accounts. Completions and unlocks hold at most 30 rows per participating account. The schedule is a fixed seed.
+Retention has no expiry. The account table holds one row per account that opens the quest, including holdout and ineligible accounts. Those two cohorts use UTC for the unused calendar fields so the service does not retain their local zones. Completions and unlocks hold at most 30 rows per participating account. The schedule is a fixed seed.
 
-**Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0009` before the merge that ships it.
+**Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0010` before the merge that ships it.
 
 ## Testing
 

@@ -13,20 +13,31 @@ mod wasm_client {
     use crate::awards::AwardDefinition;
     use crate::error::AppError;
     use crate::nostr::{
-        build_auth_event, build_badge_award_event, build_badge_definition_event, CrateNostrSigner,
-        DefinitionPublishResult, NostrSigner, SignedNostrEvent, UnsignedNostrEvent,
+        build_auth_event, build_badge_award_event, build_badge_definition_event_with_series,
+        build_multi_badge_award_event, CrateNostrSigner, DefinitionPublishResult, NostrSigner,
+        SignedNostrEvent, UnsignedNostrEvent,
     };
     use crate::ports::BadgePublisher;
 
     pub struct WasmRelayClient {
         relay_url: String,
         signer: CrateNostrSigner,
+        series_curator_pubkey: Option<String>,
     }
 
     impl WasmRelayClient {
         pub fn new(relay_url: String, nsec: &str) -> Result<Self, AppError> {
             let signer = CrateNostrSigner::from_nsec(nsec).map_err(AppError::Relay)?;
-            Ok(Self { relay_url, signer })
+            Ok(Self {
+                relay_url,
+                signer,
+                series_curator_pubkey: None,
+            })
+        }
+
+        pub fn with_series_curator(mut self, series_curator_pubkey: Option<String>) -> Self {
+            self.series_curator_pubkey = series_curator_pubkey;
+            self
         }
 
         pub fn public_key(&self) -> String {
@@ -47,15 +58,14 @@ mod wasm_client {
             connection.send(&serde_json::json!(["EVENT", event]))?;
 
             while let Some(message) = connection.messages.next().await {
-                if let Some(challenge) = auth_challenge(&message)? {
-                    self.authenticate(&connection, &challenge)?;
-                    continue;
-                }
-
                 if message.starts_with("__CLOSE__") {
                     return Err(AppError::Relay(format!(
                         "relay closed before acknowledging event: {message}"
                     )));
+                }
+                if let Some(challenge) = auth_challenge(&message)? {
+                    self.authenticate(&connection, &challenge)?;
+                    continue;
                 }
 
                 if let Some(ok) = ok_response(&message, &event.id)? {
@@ -89,15 +99,15 @@ mod wasm_client {
                 let mut retry_requested = false;
                 let mut retried = false;
                 while let Some(message) = connection.messages.next().await {
-                    if let Some(challenge) = auth_challenge(&message)? {
-                        auth_event_id = Some(self.authenticate(&connection, &challenge)?);
-                        authenticated = false;
-                        continue;
-                    }
                     if message.starts_with("__CLOSE__") {
                         return Err(AppError::Relay(format!(
                             "relay closed during query: {message}"
                         )));
+                    }
+                    if let Some(challenge) = auth_challenge(&message)? {
+                        auth_event_id = Some(self.authenticate(&connection, &challenge)?);
+                        authenticated = false;
+                        continue;
                     }
                     if let Some(id) = &auth_event_id {
                         if let Some((accepted, reason)) = ok_response(&message, id)? {
@@ -309,7 +319,16 @@ mod wasm_client {
             image_url: &str,
             thumb_url: &str,
         ) -> Result<DefinitionPublishResult, AppError> {
-            let unsigned = build_badge_definition_event(award, image_url, thumb_url);
+            let series_target = self
+                .series_curator_pubkey
+                .as_deref()
+                .map(|curator| (curator, self.relay_url.as_str()));
+            let unsigned = build_badge_definition_event_with_series(
+                award,
+                image_url,
+                thumb_url,
+                series_target,
+            );
             let signed = self.signer.sign(&unsigned).map_err(AppError::Relay)?;
             let definition_event_id = self.publish_signed_event(signed).await?;
             Ok(DefinitionPublishResult {
@@ -337,6 +356,18 @@ mod wasm_client {
             event: &SignedNostrEvent,
         ) -> Result<String, AppError> {
             self.publish_signed_event(event.clone()).await
+        }
+
+        fn prepare_multi_award(
+            &self,
+            badge_coordinate: &str,
+            winner_pubkeys: &[&str],
+            period_key: &str,
+        ) -> Result<SignedNostrEvent, AppError> {
+            let unsigned =
+                build_multi_badge_award_event(badge_coordinate, winner_pubkeys, period_key)
+                    .map_err(AppError::Relay)?;
+            self.signer.sign(&unsigned).map_err(AppError::Relay)
         }
     }
 

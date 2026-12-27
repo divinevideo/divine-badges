@@ -53,6 +53,8 @@ const BADGE_META = {
   "diviner-of-the-day": { name: "Diviner of the Day", emoji: "D" },
   "diviner-of-the-week": { name: "Diviner of the Week", emoji: "W" },
   "diviner-of-the-month": { name: "Diviner of the Month", emoji: "M" },
+  "diviner-of-the-year-2026": { name: "Diviner of the Year 2026", emoji: "🏆" },
+  "top-10-diviner-2026": { name: "Top 10 Diviner 2026", emoji: "★" },
 };
 
 let signer = null;

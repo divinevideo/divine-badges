@@ -7,6 +7,7 @@ pub mod divine_api;
 pub mod eligibility;
 pub mod engagement;
 pub mod error;
+pub mod historical_awards;
 pub mod landing_page;
 pub mod models;
 pub mod nip19;
@@ -19,6 +20,9 @@ pub mod quests;
 #[cfg(target_arch = "wasm32")]
 pub mod relay_client;
 pub mod repository;
+pub mod showcase_2026;
+pub mod showcase_page;
+pub mod showcase_publish;
 pub mod state;
 pub mod use_cases;
 #[cfg(target_arch = "wasm32")]

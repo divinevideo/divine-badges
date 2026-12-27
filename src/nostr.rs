@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::awards::AwardDefinition;
+use crate::config::valid_hex_pubkey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsignedNostrEvent {
@@ -94,21 +95,80 @@ pub fn build_badge_award_tags(
     ]
 }
 
+/// Builds NIP-58 `kind:8` award tags for one or more recipients, preserving
+/// first-seen order while deduplicating pubkeys.
+pub fn build_multi_badge_award_tags(
+    badge_coordinate: &str,
+    winner_pubkeys: &[&str],
+    period_key: &str,
+) -> Result<Vec<Vec<String>>, String> {
+    if badge_coordinate.trim().is_empty() {
+        return Err("badge_coordinate must not be empty".into());
+    }
+    if period_key.trim().is_empty() {
+        return Err("period_key must not be empty".into());
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut recipients = Vec::new();
+    for raw in winner_pubkeys {
+        let pubkey = raw.trim();
+        if pubkey.is_empty() {
+            continue;
+        }
+        if seen.insert(pubkey) {
+            recipients.push(pubkey);
+        }
+    }
+
+    if recipients.is_empty() {
+        return Err("winner_pubkeys must contain at least one non-empty pubkey".into());
+    }
+
+    let mut tags = Vec::with_capacity(recipients.len() + 2);
+    tags.push(vec!["a".into(), badge_coordinate.into()]);
+    for pubkey in recipients {
+        tags.push(vec!["p".into(), pubkey.into()]);
+    }
+    tags.push(vec!["period".into(), period_key.into()]);
+    Ok(tags)
+}
+
 pub fn build_badge_definition_event(
     award: &AwardDefinition,
     image_url: &str,
     thumb_url: &str,
 ) -> UnsignedNostrEvent {
+    build_badge_definition_event_with_series(award, image_url, thumb_url, None)
+}
+
+pub fn build_badge_definition_event_with_series(
+    award: &AwardDefinition,
+    image_url: &str,
+    thumb_url: &str,
+    series_target: Option<(&str, &str)>,
+) -> UnsignedNostrEvent {
+    let mut tags = vec![
+        vec!["d".into(), award.d_tag.into()],
+        vec!["name".into(), award.badge_name.into()],
+        vec!["description".into(), award.description.into()],
+        vec!["image".into(), image_url.into()],
+        vec!["thumb".into(), thumb_url.into()],
+    ];
+    if let Some((curator_pubkey, relay_url)) = series_target {
+        if let Some(curator) = valid_hex_pubkey(curator_pubkey) {
+            tags.push(vec![
+                "a".into(),
+                format!("30005:{curator}:{}", award.d_tag),
+                relay_url.into(),
+                "series".into(),
+            ]);
+        }
+    }
     UnsignedNostrEvent {
         kind: 30009,
         content: String::new(),
-        tags: vec![
-            vec!["d".into(), award.d_tag.into()],
-            vec!["name".into(), award.badge_name.into()],
-            vec!["description".into(), award.description.into()],
-            vec!["image".into(), image_url.into()],
-            vec!["thumb".into(), thumb_url.into()],
-        ],
+        tags,
     }
 }
 
@@ -122,6 +182,20 @@ pub fn build_badge_award_event(
         content: String::new(),
         tags: build_badge_award_tags(badge_coordinate, winner_pubkey, period_key),
     }
+}
+
+/// Builds an unsigned NIP-58 `kind:8` badge award event targeting one or more
+/// recipients in first-seen order without duplicate `p` tags.
+pub fn build_multi_badge_award_event(
+    badge_coordinate: &str,
+    winner_pubkeys: &[&str],
+    period_key: &str,
+) -> Result<UnsignedNostrEvent, String> {
+    Ok(UnsignedNostrEvent {
+        kind: 8,
+        content: String::new(),
+        tags: build_multi_badge_award_tags(badge_coordinate, winner_pubkeys, period_key)?,
+    })
 }
 
 pub fn build_auth_event(challenge: &str, relay_url: &str) -> UnsignedNostrEvent {

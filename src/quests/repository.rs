@@ -24,8 +24,13 @@ pub fn save_calendar_sql() -> &'static str {
     "UPDATE quest_accounts SET tz = ?1, max_day = MAX(max_day, ?2), updated_at = ?3 WHERE pubkey = ?4 AND tz = ?5 AND max_day = ?6"
 }
 
+/// A request signed up to one skew interval ahead can still authenticate
+/// one interval after its signed time. Refuse the entire overlap, including
+/// the last valid second. D1 records withdrawals and checks opt-ins atomically.
+pub const FEATURING_WINDOW_SECONDS: u64 = 2 * super::nip98::MAX_CLOCK_SKEW_SECONDS;
+
 pub fn set_featuring_sql() -> &'static str {
-    "UPDATE quest_accounts SET featuring_opt_in = ?1, updated_at = ?2 WHERE pubkey = ?3"
+    include_str!("set_featuring.sql")
 }
 
 pub fn load_schedule_sql() -> &'static str {
@@ -244,17 +249,23 @@ mod d1 {
                 > 0)
         }
 
-        async fn set_featuring(&self, pubkey: &str, opt_in: bool) -> Result<(), AppError> {
+        async fn set_featuring(
+            &self,
+            pubkey: &str,
+            opt_in: bool,
+            received_at: DateTime<Utc>,
+        ) -> Result<bool, AppError> {
             self.run(
                 set_featuring_sql(),
                 &[
                     JsValue::from_f64(if opt_in { 1.0 } else { 0.0 }),
                     JsValue::from_str(&format_timestamp(Utc::now())),
                     JsValue::from_str(pubkey),
+                    JsValue::from_f64(received_at.timestamp() as f64),
+                    JsValue::from_f64(FEATURING_WINDOW_SECONDS as f64),
                 ],
             )
-            .await?;
-            Ok(())
+            .await
         }
 
         async fn load_schedule(&self) -> Result<Vec<ScheduleEntry>, AppError> {
