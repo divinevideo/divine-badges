@@ -164,59 +164,126 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
 }
 
 #[test]
-fn period_top_videos_url_and_parser_validate_and_deduplicate_thumbnails() {
-    let url = build_period_top_videos_url(
-        "https://api.divine.video",
-        "03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50",
-        1_797_206_400,
-        1_797_811_199,
-        3,
-    )
-    .unwrap();
+fn period_top_videos_url_and_parser_scope_by_author_window_and_engagement() {
+    let winner = "03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50";
+    let other_creator = "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb";
+    let period_start = 1_797_206_400;
+    let fallback_start = 1_795_219_200;
+    let period_end = 1_797_811_200;
+
+    let url =
+        build_period_top_videos_url("https://api.divine.video", winner, period_end, 50).unwrap();
     assert_eq!(
         url.as_str(),
-        "https://api.divine.video/api/videos?author=03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50&after=1797206400&until=1797811199&sort=engagement&limit=3"
+        "https://api.divine.video/api/users/03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50/videos?sort=recent&before=1797811200&limit=50&view=compact"
+    );
+    assert!(
+        build_period_top_videos_url("https://api.divine.video", "not-hex", period_end, 50).is_err()
     );
 
     let body = serde_json::json!([
         {
+            "id": "1111111111111111111111111111111111111111111111111111111111111111",
+            "pubkey": other_creator,
+            "created_at": period_start + 100,
+            "title": "Someone else's viral video",
+            "thumbnail": "https://media.divine.video/other",
+            "engagement_score": 9999,
+            "views": 50000
+        },
+        {
             "id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "title": "First",
-            "thumbnail": "https://media.divine.video/1"
+            "pubkey": winner,
+            "created_at": period_start + 100,
+            "title": "Lower engagement in period",
+            "thumbnail": "https://media.divine.video/1",
+            "engagement_score": 10,
+            "views": 100
         },
         {
             "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pubkey": winner,
+            "created_at": period_start + 100,
             "title": "Duplicate",
-            "thumbnail": "https://media.divine.video/dup"
+            "thumbnail": "https://media.divine.video/dup",
+            "engagement_score": 999,
+            "views": 999
         },
         {
             "id": "not-hex",
+            "pubkey": winner,
+            "created_at": period_start + 100,
             "title": "Bad id",
-            "thumbnail": "https://media.divine.video/bad"
+            "thumbnail": "https://media.divine.video/bad",
+            "engagement_score": 500
         },
         {
             "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pubkey": winner,
+            "created_at": period_start + 100,
             "title": "Insecure thumb",
-            "thumbnail": "http://media.divine.video/insecure"
+            "thumbnail": "http://media.divine.video/insecure",
+            "engagement_score": 500
         },
         {
             "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            "title": "Second",
-            "thumbnail": "https://media.divine.video/2"
+            "pubkey": winner,
+            "created_at": period_start + 200,
+            "title": "Top engagement in period",
+            "thumbnail": "https://media.divine.video/2",
+            "engagement_score": 80,
+            "views": 200
+        },
+        {
+            "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "pubkey": winner,
+            "created_at": fallback_start + 100,
+            "title": "Fallback within 30d",
+            "thumbnail": "https://media.divine.video/3",
+            "engagement_score": 250,
+            "views": 1000
+        },
+        {
+            "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "pubkey": winner,
+            "created_at": period_end,
+            "title": "Published after period ended",
+            "thumbnail": "https://media.divine.video/after",
+            "engagement_score": 9999
+        },
+        {
+            "id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "pubkey": winner,
+            "created_at": fallback_start - 10,
+            "title": "Older than 30d fallback",
+            "thumbnail": "https://media.divine.video/too-old",
+            "engagement_score": 9999
         }
     ])
     .to_string();
 
-    let parsed = parse_period_top_videos_response(&body, 3).unwrap();
-    assert_eq!(parsed.len(), 2);
+    let parsed = parse_period_top_videos_response(
+        &body,
+        winner,
+        period_start,
+        fallback_start,
+        period_end,
+        3,
+    )
+    .unwrap();
+    assert_eq!(parsed.len(), 3);
     assert_eq!(
-        parsed[0].event_id,
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        parsed[0].event_id, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "in-period videos must rank before fallback videos and sort by engagement"
     );
-    assert_eq!(parsed[0].title, "First");
     assert_eq!(
         parsed[1].event_id,
-        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    );
+    assert_eq!(
+        parsed[2].event_id,
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "30-day fallback tops up remaining slots without leaking other authors or out-of-window videos"
     );
 }
 

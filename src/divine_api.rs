@@ -21,9 +21,19 @@ struct RawPeriodVideo {
     #[serde(default)]
     id: String,
     #[serde(default)]
+    pubkey: String,
+    #[serde(default)]
+    created_at: i64,
+    #[serde(default)]
     title: String,
     #[serde(default)]
     thumbnail: String,
+    #[serde(default)]
+    engagement_score: f64,
+    #[serde(default)]
+    views: u64,
+    #[serde(default)]
+    reactions: u64,
 }
 
 const MIN_CANDIDATE_WINDOW: usize = 1;
@@ -233,54 +243,117 @@ pub fn parse_creator_period_stats_response(
 pub fn build_period_top_videos_url(
     base_url: &str,
     author_pubkey: &str,
-    after_ts: i64,
-    until_ts: i64,
+    before_ts: i64,
     limit: usize,
 ) -> Result<Url, AppError> {
+    let normalized_pubkey = author_pubkey.trim().to_ascii_lowercase();
+    if !is_64_lowercase_hex(&normalized_pubkey) {
+        return Err(AppError::Api(
+            "period top videos author pubkey must be 64 hex characters".into(),
+        ));
+    }
     let mut url = Url::parse(base_url).map_err(|err| AppError::Api(err.to_string()))?;
-    url.set_path("/api/videos");
+    url.set_path(&format!("/api/users/{normalized_pubkey}/videos"));
     url.query_pairs_mut()
-        .append_pair("author", author_pubkey)
-        .append_pair("after", &after_ts.to_string())
-        .append_pair("until", &until_ts.to_string())
-        .append_pair("sort", "engagement")
-        .append_pair("limit", &limit.to_string());
+        .append_pair("sort", "recent")
+        .append_pair("before", &before_ts.to_string())
+        .append_pair("limit", &limit.to_string())
+        .append_pair("view", "compact");
     Ok(url)
 }
 
 pub fn parse_period_top_videos_response(
     body: &str,
+    expected_author_pubkey: &str,
+    period_start_ts: i64,
+    fallback_start_ts: i64,
+    period_end_ts: i64,
     limit: usize,
 ) -> Result<Vec<PeriodVideoThumb>, AppError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let expected_author = expected_author_pubkey.trim().to_ascii_lowercase();
+    if !is_64_lowercase_hex(&expected_author) {
+        return Ok(Vec::new());
+    }
+
     let raw: Vec<RawPeriodVideo> =
         serde_json::from_str(body).map_err(|err| AppError::Api(err.to_string()))?;
     let mut seen = HashSet::new();
-    let mut out = Vec::new();
+    let mut in_period = Vec::new();
+    let mut in_fallback = Vec::new();
+
     for item in raw {
-        if out.len() >= limit {
-            break;
+        let item_pubkey = item.pubkey.trim().to_ascii_lowercase();
+        if item_pubkey != expected_author {
+            continue;
         }
         let event_id = item.id.trim().to_ascii_lowercase();
-        if event_id.len() != 64
-            || !event_id
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
+        if !is_64_lowercase_hex(&event_id) {
             continue;
         }
         let thumbnail = item.thumbnail.trim();
         if !is_safe_https_thumbnail(thumbnail) {
             continue;
         }
-        if seen.insert(event_id.clone()) {
-            out.push(PeriodVideoThumb {
+        if item.created_at >= period_end_ts {
+            continue;
+        }
+        if !seen.insert(event_id.clone()) {
+            continue;
+        }
+
+        let score = if item.engagement_score.is_finite() {
+            item.engagement_score
+        } else {
+            0.0
+        };
+        let ranked = (
+            score,
+            item.views,
+            item.reactions,
+            item.created_at,
+            PeriodVideoThumb {
                 event_id,
                 title: item.title.trim().to_string(),
                 thumbnail: thumbnail.to_string(),
-            });
+            },
+        );
+
+        if item.created_at >= period_start_ts {
+            in_period.push(ranked);
+        } else if item.created_at >= fallback_start_ts {
+            in_fallback.push(ranked);
         }
     }
+
+    let sort_desc = |a: &(f64, u64, u64, i64, PeriodVideoThumb),
+                     b: &(f64, u64, u64, i64, PeriodVideoThumb)| {
+        b.0.total_cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.cmp(&a.2))
+            .then_with(|| b.3.cmp(&a.3))
+            .then_with(|| a.4.event_id.cmp(&b.4.event_id))
+    };
+    in_period.sort_by(sort_desc);
+    in_fallback.sort_by(sort_desc);
+
+    let mut out = Vec::with_capacity(limit);
+    for (_, _, _, _, thumb) in in_period.into_iter().chain(in_fallback) {
+        if out.len() >= limit {
+            break;
+        }
+        out.push(thumb);
+    }
     Ok(out)
+}
+
+fn is_64_lowercase_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn is_safe_https_thumbnail(value: &str) -> bool {
@@ -388,10 +461,13 @@ mod wasm_clients {
     }
 
     const PERIOD_VIDEO_FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+    const PERIOD_VIDEO_FETCH_LIMIT: usize = 50;
 
-    /// Best-effort client that fetches a creator's top engaged videos for a closed
-    /// period (falling back to the 30-day active window when fewer than `limit`
-    /// videos were published inside that exact day/week/month).
+    /// Best-effort client that fetches a creator's recent videos before the
+    /// closed period end via the author-scoped `/api/users/{pubkey}/videos`
+    /// endpoint and ranks the top engaged videos in that period (topping up
+    /// from the 30-day active window when fewer than `limit` videos were
+    /// published inside that exact day/week/month).
     #[derive(Debug, Clone)]
     pub struct WasmPeriodTopVideosClient {
         base_url: String,
@@ -400,50 +476,6 @@ mod wasm_clients {
     impl WasmPeriodTopVideosClient {
         pub fn new(base_url: String) -> Self {
             Self { base_url }
-        }
-
-        async fn fetch_range(
-            &self,
-            author_pubkey: &str,
-            after_ts: i64,
-            until_ts: i64,
-            limit: usize,
-        ) -> Result<Vec<PeriodVideoThumb>, AppError> {
-            let url = build_period_top_videos_url(
-                &self.base_url,
-                author_pubkey,
-                after_ts,
-                until_ts,
-                limit,
-            )?;
-            let request = Request::new(url.as_str(), worker::Method::Get)
-                .map_err(|err| AppError::Api(err.to_string()))?;
-            let controller = AbortController::default();
-            let signal = controller.signal();
-            let fetch_request = Fetch::Request(request);
-            let fetch = fetch_request.send_with_signal(&signal);
-            let delay = Delay::from(PERIOD_VIDEO_FETCH_TIMEOUT);
-            futures::pin_mut!(fetch, delay);
-            let mut response = match select(fetch, delay).await {
-                Either::Left((response, _)) => {
-                    response.map_err(|err| AppError::Api(err.to_string()))?
-                }
-                Either::Right(((), _)) => {
-                    controller.abort();
-                    return Err(AppError::Api("period top videos request timed out".into()));
-                }
-            };
-            let status_code = response.status_code();
-            if !(200..300).contains(&status_code) {
-                return Err(AppError::Api(format!(
-                    "period top videos request failed with {status_code}"
-                )));
-            }
-            let body = response
-                .text()
-                .await
-                .map_err(|err| AppError::Api(err.to_string()))?;
-            parse_period_top_videos_response(&body, limit)
         }
     }
 
@@ -459,36 +491,54 @@ mod wasm_clients {
             if limit == 0 {
                 return Ok(Vec::new());
             }
-            let until_ts = end.timestamp().saturating_sub(1);
-            let mut videos = self
-                .fetch_range(author_pubkey, start.timestamp(), until_ts, limit)
-                .await
-                .unwrap_or_default();
-
-            if videos.len() < limit {
-                if let Some(fallback_start) = end.checked_sub_signed(Duration::days(30)) {
-                    if fallback_start < start {
-                        if let Ok(extra) = self
-                            .fetch_range(author_pubkey, fallback_start.timestamp(), until_ts, limit)
-                            .await
-                        {
-                            for candidate in extra {
-                                if videos.len() >= limit {
-                                    break;
-                                }
-                                if !videos
-                                    .iter()
-                                    .any(|existing| existing.event_id == candidate.event_id)
-                                {
-                                    videos.push(candidate);
-                                }
-                            }
-                        }
-                    }
+            let url = build_period_top_videos_url(
+                &self.base_url,
+                author_pubkey,
+                end.timestamp(),
+                PERIOD_VIDEO_FETCH_LIMIT,
+            )?;
+            let request = Request::new(url.as_str(), worker::Method::Get)
+                .map_err(|err| AppError::Api(err.to_string()))?;
+            let controller = AbortController::default();
+            let signal = controller.signal();
+            let fetch_and_read = async {
+                let mut response = Fetch::Request(request)
+                    .send_with_signal(&signal)
+                    .await
+                    .map_err(|err| AppError::Api(err.to_string()))?;
+                let status_code = response.status_code();
+                if !(200..300).contains(&status_code) {
+                    return Err(AppError::Api(format!(
+                        "period top videos request failed with {status_code}"
+                    )));
                 }
-            }
+                response
+                    .text()
+                    .await
+                    .map_err(|err| AppError::Api(err.to_string()))
+            };
+            let delay = Delay::from(PERIOD_VIDEO_FETCH_TIMEOUT);
+            futures::pin_mut!(fetch_and_read, delay);
+            let body = match select(fetch_and_read, delay).await {
+                Either::Left((result, _)) => result?,
+                Either::Right(((), _)) => {
+                    controller.abort();
+                    return Err(AppError::Api("period top videos request timed out".into()));
+                }
+            };
 
-            Ok(videos)
+            let fallback_start = end
+                .checked_sub_signed(Duration::days(30))
+                .unwrap_or(start)
+                .min(start);
+            parse_period_top_videos_response(
+                &body,
+                author_pubkey,
+                start.timestamp(),
+                fallback_start.timestamp(),
+                end.timestamp(),
+                limit,
+            )
         }
     }
 }

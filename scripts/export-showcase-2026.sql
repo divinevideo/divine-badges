@@ -24,16 +24,17 @@
 --   2. Update `data/showcase_2026.json` with the returned 10 rows, setting:
 --        - `"status": "final"`
 --        - `"as_of_utc": "2027-01-01T00:00:00Z"`
---        - `"top_video": { "event_id": ..., "title": ... }` when `top_video_event_id` is non-null
---          (or `null` if a creator has no eligible public 2026 video).
+--        - `"top_videos"`: map each `(event_id, title, thumbnail)` tuple in `top_3_videos` to
+--          `{ "event_id": ..., "title": ..., "thumbnail": ... }` (empty array if none)
+--        - `"top_video"`: first element of `"top_videos"` (or `null` if empty).
 --   3. Verify with `cargo test --test showcase_2026_tests` and `npm run check && npm run check:wasm`.
 --
 -- ClickHouse query pitfalls intentionally avoided below:
 --   - In `award_wins`, we alias `winner_pubkey` inside a subquery instead of aliasing
 --     `... AS pubkey` alongside `WHERE pubkey = <issuer>`, because ClickHouse alias shadowing
 --     would rewrite `WHERE pubkey = ...` to filter on the computed alias instead of the issuer column.
---   - In `top_videos`, `argMax` runs ONLY over `WHERE v.pubkey IN (SELECT toFixedString(pubkey, 64) FROM top10)`
---     rather than across all 2026 videos.
+--   - In `top_videos_ranked` and `video_counts`, we scope strictly to
+--     `WHERE v.pubkey IN (SELECT toFixedString(pubkey, 64) FROM top10)` rather than ranking across all 2026 videos.
 
 WITH
     toDateTime('2026-01-01 00:00:00', 'UTC') AS period_start,
