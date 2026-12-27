@@ -50,7 +50,7 @@ Each of these is my call, and the reasons follow. Liz confirmed the first two on
    - *Why:* nothing in Divine records an account's creation time for every kind of account. A user who brings their own key has no Keycast row. "No events older than 48 hours" approximates "new" using data every account has.
    - *Failure:* if the relay query fails, the request returns 503 and nothing is stored, so the next call tries again.
 2. **Protected accounts.** These get the alternative quests. A port, `AccountProtection`, answers `Protected`, `NotProtected` or `Unknown`:
-   - Until Keycast ships a scoped read endpoint (see #37), the only adapter is a stub that answers `Unknown`.
+   - The stub answers `Unknown` until this Worker integrates the scoped read from divinevideo/keycast#482.
    - A lookup error is treated as `Protected`, i.e. fail closed.
    - `Unknown` (no Keycast row, or no adapter configured) is treated as `NotProtected`. That matches how the app gates DMs today. Liz confirmed this product decision.
    - Protection is re-checked on every progress call. A day already completed keeps the quest id it was completed under.
