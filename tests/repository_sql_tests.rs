@@ -309,8 +309,10 @@ fn showcase_publications_sql_statements_target_expected_columns() {
     for column in [
         "showcase_key",
         "year_definition_event_id",
+        "prepared_year_award_event",
         "year_award_event_id",
         "top10_definition_event_id",
+        "prepared_top10_award_event",
         "top10_award_event_id",
         "discord_sent_at",
         "winner_push_sent_at",
@@ -334,8 +336,10 @@ fn showcase_publications_sql_statements_target_expected_columns() {
     for column in [
         "showcase_key",
         "year_definition_event_id",
+        "prepared_year_award_event",
         "year_award_event_id",
         "top10_definition_event_id",
+        "prepared_top10_award_event",
         "top10_award_event_id",
         "discord_sent_at",
         "winner_push_sent_at",
@@ -353,12 +357,20 @@ fn showcase_publications_sql_statements_target_expected_columns() {
             "year_definition_event_id",
         ),
         (
+            divine_badges::repository::CLAIM_SHOWCASE_PREPARED_YEAR_AWARD_SQL,
+            "prepared_year_award_event",
+        ),
+        (
             divine_badges::repository::RECORD_SHOWCASE_YEAR_AWARD_SQL,
             "year_award_event_id",
         ),
         (
             divine_badges::repository::RECORD_SHOWCASE_TOP10_DEFINITION_SQL,
             "top10_definition_event_id",
+        ),
+        (
+            divine_badges::repository::CLAIM_SHOWCASE_PREPARED_TOP10_AWARD_SQL,
+            "prepared_top10_award_event",
         ),
         (
             divine_badges::repository::RECORD_SHOWCASE_TOP10_AWARD_SQL,

@@ -14,6 +14,7 @@ use crate::engagement::{
 use crate::error::AppError;
 use crate::nostr::{
     build_badge_award_tags, build_badge_definition_event, build_multi_badge_award_event,
+    SignedNostrEvent,
 };
 use crate::ports::{
     BadgePublisher, CampaignClient, DiscordClient, ShowcasePublicationRecord, ShowcaseRepository,
@@ -201,9 +202,26 @@ where
     }
 
     if record.year_award_event_id.is_none() {
-        let prepared =
-            publisher.prepare_award(&year_coordinate, &winner.pubkey, SHOWCASE_2026_KEY)?;
+        let prepared = if let Some(stored) = record.prepared_year_award_event.as_deref() {
+            validate_prepared_award_event(stored, issuer_pubkey, &year_award_tags)?
+        } else {
+            let proposed =
+                publisher.prepare_award(&year_coordinate, &winner.pubkey, SHOWCASE_2026_KEY)?;
+            record = repository
+                .claim_prepared_year_award(SHOWCASE_2026_KEY, &proposed, clock.now())
+                .await?;
+            let stored = record.prepared_year_award_event.as_deref().ok_or_else(|| {
+                AppError::Repository("missing prepared year award event after claim".into())
+            })?;
+            validate_prepared_award_event(stored, issuer_pubkey, &year_award_tags)?
+        };
         let event_id = publisher.publish_prepared_award(&prepared).await?;
+        if event_id != prepared.id {
+            return Err(AppError::Relay(format!(
+                "relay returned mismatched year award event id {event_id}, expected {}",
+                prepared.id
+            )));
+        }
         repository
             .record_year_award(SHOWCASE_2026_KEY, &event_id, clock.now())
             .await?;
@@ -229,9 +247,32 @@ where
     }
 
     if record.top10_award_event_id.is_none() {
-        let event_id = publisher
-            .publish_multi_award(&top10_coordinate, &top10_pubkeys, SHOWCASE_2026_KEY)
-            .await?;
+        let prepared = if let Some(stored) = record.prepared_top10_award_event.as_deref() {
+            validate_prepared_award_event(stored, issuer_pubkey, &top10_award_event.tags)?
+        } else {
+            let proposed = publisher.prepare_multi_award(
+                &top10_coordinate,
+                &top10_pubkeys,
+                SHOWCASE_2026_KEY,
+            )?;
+            record = repository
+                .claim_prepared_top10_award(SHOWCASE_2026_KEY, &proposed, clock.now())
+                .await?;
+            let stored = record
+                .prepared_top10_award_event
+                .as_deref()
+                .ok_or_else(|| {
+                    AppError::Repository("missing prepared top10 award event after claim".into())
+                })?;
+            validate_prepared_award_event(stored, issuer_pubkey, &top10_award_event.tags)?
+        };
+        let event_id = publisher.publish_prepared_award(&prepared).await?;
+        if event_id != prepared.id {
+            return Err(AppError::Relay(format!(
+                "relay returned mismatched top10 award event id {event_id}, expected {}",
+                prepared.id
+            )));
+        }
         repository
             .record_top10_award(SHOWCASE_2026_KEY, &event_id, clock.now())
             .await?;
@@ -250,22 +291,42 @@ where
     }
 
     if engagement_enabled {
+        let mut push_error: Option<AppError> = None;
+
         if record.winner_push_sent_at.is_none() {
-            campaigns.create_campaign(&top10_campaign).await?;
-            let sent_at = clock.now();
-            repository
-                .record_winner_push_sent(SHOWCASE_2026_KEY, sent_at)
-                .await?;
-            record.winner_push_sent_at = Some(sent_at.to_rfc3339());
+            match campaigns.create_campaign(&top10_campaign).await {
+                Ok(()) => {
+                    let sent_at = clock.now();
+                    repository
+                        .record_winner_push_sent(SHOWCASE_2026_KEY, sent_at)
+                        .await?;
+                    record.winner_push_sent_at = Some(sent_at.to_rfc3339());
+                }
+                Err(err) => {
+                    push_error = Some(err);
+                }
+            }
         }
 
         if record.broadcast_push_sent_at.is_none() {
-            campaigns.create_campaign(&broadcast_campaign).await?;
-            let sent_at = clock.now();
-            repository
-                .record_broadcast_push_sent(SHOWCASE_2026_KEY, sent_at)
-                .await?;
-            record.broadcast_push_sent_at = Some(sent_at.to_rfc3339());
+            match campaigns.create_campaign(&broadcast_campaign).await {
+                Ok(()) => {
+                    let sent_at = clock.now();
+                    repository
+                        .record_broadcast_push_sent(SHOWCASE_2026_KEY, sent_at)
+                        .await?;
+                    record.broadcast_push_sent_at = Some(sent_at.to_rfc3339());
+                }
+                Err(err) => {
+                    if push_error.is_none() {
+                        push_error = Some(err);
+                    }
+                }
+            }
+        }
+
+        if let Some(err) = push_error {
+            return Err(err);
         }
     }
 
@@ -277,4 +338,31 @@ where
         engagement_enabled,
         record,
     }))
+}
+
+fn validate_prepared_award_event(
+    serialized: &str,
+    expected_issuer_pubkey: &str,
+    expected_tags: &[Vec<String>],
+) -> Result<SignedNostrEvent, AppError> {
+    let event: SignedNostrEvent = serde_json::from_str(serialized)
+        .map_err(|err| AppError::Repository(format!("invalid prepared award event: {err}")))?;
+    if event.kind != 8 {
+        return Err(AppError::Repository(format!(
+            "prepared award event has kind {}, expected 8",
+            event.kind
+        )));
+    }
+    if event.pubkey != expected_issuer_pubkey {
+        return Err(AppError::Repository(format!(
+            "prepared award event pubkey {} does not match issuer {}",
+            event.pubkey, expected_issuer_pubkey
+        )));
+    }
+    if event.tags != expected_tags {
+        return Err(AppError::Repository(
+            "prepared award event tags do not match expected showcase award".into(),
+        ));
+    }
+    Ok(event)
 }

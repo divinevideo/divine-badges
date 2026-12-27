@@ -129,8 +129,8 @@ pub const INSERT_SHOWCASE_PUBLICATION_SQL: &str =
      ON CONFLICT(showcase_key) DO NOTHING";
 
 pub const SELECT_SHOWCASE_PUBLICATION_SQL: &str = "SELECT showcase_key, \
-     year_definition_event_id, year_award_event_id, \
-     top10_definition_event_id, top10_award_event_id, \
+     year_definition_event_id, prepared_year_award_event, year_award_event_id, \
+     top10_definition_event_id, prepared_top10_award_event, top10_award_event_id, \
      discord_sent_at, winner_push_sent_at, broadcast_push_sent_at \
      FROM showcase_publications \
      WHERE showcase_key = ?1";
@@ -139,6 +139,10 @@ pub const RECORD_SHOWCASE_YEAR_DEFINITION_SQL: &str = "UPDATE showcase_publicati
      SET year_definition_event_id = ?1, updated_at = ?2 \
      WHERE showcase_key = ?3 AND year_definition_event_id IS NULL";
 
+pub const CLAIM_SHOWCASE_PREPARED_YEAR_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET prepared_year_award_event = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND prepared_year_award_event IS NULL";
+
 pub const RECORD_SHOWCASE_YEAR_AWARD_SQL: &str = "UPDATE showcase_publications \
      SET year_award_event_id = ?1, updated_at = ?2 \
      WHERE showcase_key = ?3 AND year_award_event_id IS NULL";
@@ -146,6 +150,10 @@ pub const RECORD_SHOWCASE_YEAR_AWARD_SQL: &str = "UPDATE showcase_publications \
 pub const RECORD_SHOWCASE_TOP10_DEFINITION_SQL: &str = "UPDATE showcase_publications \
      SET top10_definition_event_id = ?1, updated_at = ?2 \
      WHERE showcase_key = ?3 AND top10_definition_event_id IS NULL";
+
+pub const CLAIM_SHOWCASE_PREPARED_TOP10_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET prepared_top10_award_event = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND prepared_top10_award_event IS NULL";
 
 pub const RECORD_SHOWCASE_TOP10_AWARD_SQL: &str = "UPDATE showcase_publications \
      SET top10_award_event_id = ?1, updated_at = ?2 \
@@ -826,8 +834,10 @@ mod d1_repository {
     struct StoredShowcasePublication {
         showcase_key: String,
         year_definition_event_id: Option<String>,
+        prepared_year_award_event: Option<String>,
         year_award_event_id: Option<String>,
         top10_definition_event_id: Option<String>,
+        prepared_top10_award_event: Option<String>,
         top10_award_event_id: Option<String>,
         discord_sent_at: Option<String>,
         winner_push_sent_at: Option<String>,
@@ -839,8 +849,10 @@ mod d1_repository {
             Self {
                 showcase_key: value.showcase_key,
                 year_definition_event_id: value.year_definition_event_id,
+                prepared_year_award_event: value.prepared_year_award_event,
                 year_award_event_id: value.year_award_event_id,
                 top10_definition_event_id: value.top10_definition_event_id,
+                prepared_top10_award_event: value.prepared_top10_award_event,
                 top10_award_event_id: value.top10_award_event_id,
                 discord_sent_at: value.discord_sent_at,
                 winner_push_sent_at: value.winner_push_sent_at,
@@ -896,6 +908,36 @@ mod d1_repository {
             Ok(())
         }
 
+        async fn claim_prepared_year_award(
+            &self,
+            showcase_key: &str,
+            event: &SignedNostrEvent,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<ShowcasePublicationRecord, AppError> {
+            let serialized = serde_json::to_string(event)
+                .map_err(|err| AppError::Repository(err.to_string()))?;
+            self.db
+                .prepare(crate::repository::CLAIM_SHOWCASE_PREPARED_YEAR_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(&serialized),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key)])
+                .map_err(repository_error)?;
+            let row: Option<StoredShowcasePublication> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(Into::into)
+                .ok_or_else(|| AppError::Repository("missing showcase publication row".into()))
+        }
+
         async fn record_year_award(
             &self,
             showcase_key: &str,
@@ -934,6 +976,36 @@ mod d1_repository {
                 .await
                 .map_err(repository_error)?;
             Ok(())
+        }
+
+        async fn claim_prepared_top10_award(
+            &self,
+            showcase_key: &str,
+            event: &SignedNostrEvent,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<ShowcasePublicationRecord, AppError> {
+            let serialized = serde_json::to_string(event)
+                .map_err(|err| AppError::Repository(err.to_string()))?;
+            self.db
+                .prepare(crate::repository::CLAIM_SHOWCASE_PREPARED_TOP10_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(&serialized),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key)])
+                .map_err(repository_error)?;
+            let row: Option<StoredShowcasePublication> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(Into::into)
+                .ok_or_else(|| AppError::Repository("missing showcase publication row".into()))
         }
 
         async fn record_top10_award(

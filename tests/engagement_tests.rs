@@ -103,7 +103,7 @@ fn showcase_2026_top10_campaign_personalizes_winner_and_runners_up() {
     assert_eq!(campaign.category, "engagement");
     assert_eq!(campaign.segment_type, "explicit_pubkey_list");
     assert_eq!(campaign.tap_target_type, "app_route");
-    assert_eq!(campaign.tap_target_value, "/me");
+    assert_eq!(campaign.tap_target_value, "/following/new");
     assert_eq!(campaign.expires_at, "2027-01-08T00:00:00Z");
     assert_eq!(campaign.holdout_basis_points, 0);
     assert!(campaign.recipients.is_empty());

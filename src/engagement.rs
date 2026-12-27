@@ -180,7 +180,7 @@ pub fn showcase_2026_top10_campaign(snapshot: &Showcase2026Snapshot) -> Automate
         body: "See your 2026 Diviner badges and highlights at badges.divine.video/2026."
             .to_string(),
         tap_target_type: "app_route".to_string(),
-        tap_target_value: "/me".to_string(),
+        tap_target_value: "/following/new".to_string(),
         segment_type: "explicit_pubkey_list".to_string(),
         motivation:
             "Celebrate 2026's Diviner of the Year and Top 10 creators with their rank and badges."

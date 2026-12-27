@@ -170,17 +170,16 @@ mod wasm_client {
             self.publish_signed_event(event.clone()).await
         }
 
-        async fn publish_multi_award(
+        fn prepare_multi_award(
             &self,
             badge_coordinate: &str,
             winner_pubkeys: &[&str],
             period_key: &str,
-        ) -> Result<String, AppError> {
+        ) -> Result<SignedNostrEvent, AppError> {
             let unsigned =
                 build_multi_badge_award_event(badge_coordinate, winner_pubkeys, period_key)
                     .map_err(AppError::Relay)?;
-            let signed = self.signer.sign(&unsigned).map_err(AppError::Relay)?;
-            self.publish_signed_event(signed).await
+            self.signer.sign(&unsigned).map_err(AppError::Relay)
         }
     }
 

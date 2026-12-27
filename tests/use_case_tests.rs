@@ -686,18 +686,31 @@ impl BadgePublisher for FakePublisher {
         Ok(event.id.clone())
     }
 
-    async fn publish_multi_award(
+    fn prepare_multi_award(
         &self,
-        _badge_coordinate: &str,
-        _winner_pubkeys: &[&str],
+        badge_coordinate: &str,
+        winner_pubkeys: &[&str],
         period_key: &str,
-    ) -> Result<String, AppError> {
-        *self.count.borrow_mut() += 1;
-        self.operations.borrow_mut().push("publish-multi".into());
-        if self.fail_award {
-            return Err(AppError::Relay("award relay unavailable".into()));
+    ) -> Result<SignedNostrEvent, AppError> {
+        self.operations.borrow_mut().push("prepare-multi".into());
+        if self.fail_prepare {
+            return Err(AppError::Relay("award signing unavailable".into()));
         }
-        Ok(format!("multi-award-{period_key}"))
+        let tags = divine_badges::nostr::build_multi_badge_award_tags(
+            badge_coordinate,
+            winner_pubkeys,
+            period_key,
+        )
+        .map_err(AppError::Relay)?;
+        Ok(SignedNostrEvent {
+            id: format!("multi-award-{period_key}"),
+            pubkey: "issuer-pubkey".into(),
+            created_at: 1_700_000_000,
+            kind: 8,
+            content: String::new(),
+            tags,
+            sig: "award-signature".into(),
+        })
     }
 }
 

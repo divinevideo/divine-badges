@@ -152,8 +152,12 @@ pub trait CreatorPeriodStatsClient {
 pub struct ShowcasePublicationRecord {
     pub showcase_key: String,
     pub year_definition_event_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub prepared_year_award_event: Option<String>,
     pub year_award_event_id: Option<String>,
     pub top10_definition_event_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub prepared_top10_award_event: Option<String>,
     pub top10_award_event_id: Option<String>,
     pub discord_sent_at: Option<String>,
     pub winner_push_sent_at: Option<String>,
@@ -175,6 +179,13 @@ pub trait ShowcaseRepository {
         now: DateTime<Utc>,
     ) -> Result<(), AppError>;
 
+    async fn claim_prepared_year_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
+
     async fn record_year_award(
         &self,
         showcase_key: &str,
@@ -188,6 +199,13 @@ pub trait ShowcaseRepository {
         event_id: &str,
         now: DateTime<Utc>,
     ) -> Result<(), AppError>;
+
+    async fn claim_prepared_top10_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError>;
 
     async fn record_top10_award(
         &self,
@@ -233,12 +251,12 @@ pub trait BadgePublisher {
 
     async fn publish_prepared_award(&self, event: &SignedNostrEvent) -> Result<String, AppError>;
 
-    async fn publish_multi_award(
+    fn prepare_multi_award(
         &self,
         badge_coordinate: &str,
         winner_pubkeys: &[&str],
         period_key: &str,
-    ) -> Result<String, AppError>;
+    ) -> Result<SignedNostrEvent, AppError>;
 }
 
 #[async_trait(?Send)]

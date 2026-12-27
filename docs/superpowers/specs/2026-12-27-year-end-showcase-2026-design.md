@@ -64,7 +64,7 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 ### 4. Idempotent Publish Endpoint, Discord & Push Notifications
 
 - **Additive D1 migration (`migrations/0009_showcase_publications.sql`)**:
-  - Creates `showcase_publications (showcase_key TEXT PRIMARY KEY, year_definition_event_id TEXT, year_award_event_id TEXT, top10_definition_event_id TEXT, top10_award_event_id TEXT, discord_sent_at TEXT, winner_push_sent_at TEXT, broadcast_push_sent_at TEXT, updated_at TEXT NOT NULL)`.
+  - Creates `showcase_publications (showcase_key TEXT PRIMARY KEY, year_definition_event_id TEXT, prepared_year_award_event TEXT, year_award_event_id TEXT, top10_definition_event_id TEXT, prepared_top10_award_event TEXT, top10_award_event_id TEXT, discord_sent_at TEXT, winner_push_sent_at TEXT, broadcast_push_sent_at TEXT, updated_at TEXT NOT NULL)`.
 - **Admin route (`POST /admin/publish-showcase-2026`)**:
   - Authenticated with `Authorization: Bearer <ADMIN_TOKEN>` (constant-time comparison, matching `POST /admin/publish-profile`).
   - Supports `?dry_run=1`: validates the snapshot and returns HTTP 200 JSON containing the exact badge definitions/award tags, Discord message, and push campaign payloads without executing side effects or mutating D1.
@@ -74,9 +74,9 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
     2. Publish `top-10-diviner-2026` `kind:30009` definition (if `top10_definition_event_id IS NULL`) and single multi-recipient `kind:8` award to all 10 (if `top10_award_event_id IS NULL`).
     3. Post celebratory Discord summary (if `discord_sent_at IS NULL`) via `DiscordClient`, respecting Discord's 2,000 UTF-16 code unit limit and sanitizing display names.
     4. If `config.engagement_api().is_some()`:
-       - Send personalized Top 10 push campaign (`automationKey: "diviner-year-2026-top10"`, `segmentType: "explicit_pubkey_list"`, `tapTargetType: "app_route"`, `tapTargetValue: "/me"`, `expiresAt: "2027-01-08T00:00:00Z"`, custom title/body for #1 vs #2–#10) if `winner_push_sent_at IS NULL`.
+       - Send personalized Top 10 push campaign (`automationKey: "diviner-year-2026-top10"`, `segmentType: "explicit_pubkey_list"`, `tapTargetType: "app_route"`, `tapTargetValue: "/following/new"`, `expiresAt: "2027-01-08T00:00:00Z"`, custom title/body for #1 vs #2–#10) if `winner_push_sent_at IS NULL`.
        - Send broadcast push campaign (`automationKey: "diviner-year-2026-broadcast"`, `segmentType: "opted_in_push_audience"`, `tapTargetType: "app_route"`, `tapTargetValue: "/profile/<winner1_pubkey>"`, `expiresAt: "2027-01-08T00:00:00Z"`) if `broadcast_push_sent_at IS NULL`.
-       - Note: `divine-engagement`'s automated campaign schema currently enforces `tapTargetType: "app_route"`; copy references `badges.divine.video/2026` while tapping routes cleanly inside the app.
+       - Note: `divine-engagement`'s live `validCampaignTarget` only allows `/following/new` for `app_route` (and remaps `/profile/<64-hex>` to `creator_profile`); copy references `badges.divine.video/2026` while tapping routes cleanly inside the app.
        - If `config.engagement_api()` is `None`, push steps are skipped cleanly and NOT recorded as sent.
 
 ## Jan 1 Rollout Runbook

@@ -11,7 +11,9 @@ use divine_badges::awards::{
 use divine_badges::clock::Clock;
 use divine_badges::engagement::AutomatedCampaign;
 use divine_badges::error::AppError;
-use divine_badges::nostr::{build_badge_award_tags, DefinitionPublishResult, SignedNostrEvent};
+use divine_badges::nostr::{
+    build_badge_award_tags, build_multi_badge_award_tags, DefinitionPublishResult, SignedNostrEvent,
+};
 use divine_badges::ports::{
     BadgePublisher, CampaignClient, DiscordClient, ShowcasePublicationRecord, ShowcaseRepository,
 };
@@ -38,6 +40,8 @@ impl Clock for FixedClock {
 struct FakeShowcaseRepo {
     rows: RefCell<HashMap<String, ShowcasePublicationRecord>>,
     load_or_create_calls: RefCell<usize>,
+    fail_record_year_award: RefCell<bool>,
+    fail_record_top10_award: RefCell<bool>,
 }
 
 #[async_trait(?Send)]
@@ -54,8 +58,10 @@ impl ShowcaseRepository for FakeShowcaseRepo {
                 .or_insert_with(|| ShowcasePublicationRecord {
                     showcase_key: showcase_key.to_string(),
                     year_definition_event_id: None,
+                    prepared_year_award_event: None,
                     year_award_event_id: None,
                     top10_definition_event_id: None,
+                    prepared_top10_award_event: None,
                     top10_award_event_id: None,
                     discord_sent_at: None,
                     winner_push_sent_at: None,
@@ -80,12 +86,34 @@ impl ShowcaseRepository for FakeShowcaseRepo {
         Ok(())
     }
 
+    async fn claim_prepared_year_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        _now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError> {
+        let mut rows = self.rows.borrow_mut();
+        let row = rows
+            .get_mut(showcase_key)
+            .ok_or_else(|| AppError::Repository("missing showcase row".into()))?;
+        if row.prepared_year_award_event.is_none() {
+            row.prepared_year_award_event = Some(
+                serde_json::to_string(event)
+                    .map_err(|err| AppError::Repository(err.to_string()))?,
+            );
+        }
+        Ok(row.clone())
+    }
+
     async fn record_year_award(
         &self,
         showcase_key: &str,
         event_id: &str,
         _now: DateTime<Utc>,
     ) -> Result<(), AppError> {
+        if *self.fail_record_year_award.borrow() {
+            return Err(AppError::Repository("d1 year award write failed".into()));
+        }
         let mut rows = self.rows.borrow_mut();
         let row = rows
             .get_mut(showcase_key)
@@ -112,12 +140,34 @@ impl ShowcaseRepository for FakeShowcaseRepo {
         Ok(())
     }
 
+    async fn claim_prepared_top10_award(
+        &self,
+        showcase_key: &str,
+        event: &SignedNostrEvent,
+        _now: DateTime<Utc>,
+    ) -> Result<ShowcasePublicationRecord, AppError> {
+        let mut rows = self.rows.borrow_mut();
+        let row = rows
+            .get_mut(showcase_key)
+            .ok_or_else(|| AppError::Repository("missing showcase row".into()))?;
+        if row.prepared_top10_award_event.is_none() {
+            row.prepared_top10_award_event = Some(
+                serde_json::to_string(event)
+                    .map_err(|err| AppError::Repository(err.to_string()))?,
+            );
+        }
+        Ok(row.clone())
+    }
+
     async fn record_top10_award(
         &self,
         showcase_key: &str,
         event_id: &str,
         _now: DateTime<Utc>,
     ) -> Result<(), AppError> {
+        if *self.fail_record_top10_award.borrow() {
+            return Err(AppError::Repository("d1 top10 award write failed".into()));
+        }
         let mut rows = self.rows.borrow_mut();
         let row = rows
             .get_mut(showcase_key)
@@ -177,8 +227,9 @@ impl ShowcaseRepository for FakeShowcaseRepo {
 #[derive(Default)]
 struct FakePublisher {
     definitions: RefCell<Vec<(String, String, String)>>,
-    single_awards: RefCell<Vec<SignedNostrEvent>>,
-    multi_awards: RefCell<Vec<(String, Vec<String>, String)>>,
+    prepare_single_calls: RefCell<usize>,
+    prepare_multi_calls: RefCell<usize>,
+    published_awards: RefCell<Vec<SignedNostrEvent>>,
 }
 
 #[async_trait(?Send)]
@@ -206,35 +257,45 @@ impl BadgePublisher for FakePublisher {
         winner_pubkey: &str,
         period_key: &str,
     ) -> Result<SignedNostrEvent, AppError> {
+        let mut calls = self.prepare_single_calls.borrow_mut();
+        *calls += 1;
+        let seq = *calls;
         Ok(SignedNostrEvent {
-            id: format!("award-event-{period_key}-{winner_pubkey}"),
+            id: format!("award-event-{period_key}-{winner_pubkey}-{seq}"),
             pubkey: ISSUER_PUBKEY.into(),
-            created_at: 1_798_761_600,
+            created_at: 1_798_761_600 + seq as i64,
             kind: 8,
             content: String::new(),
             tags: build_badge_award_tags(badge_coordinate, winner_pubkey, period_key),
-            sig: "sig".into(),
+            sig: format!("sig-{seq}"),
         })
     }
 
     async fn publish_prepared_award(&self, event: &SignedNostrEvent) -> Result<String, AppError> {
-        self.single_awards.borrow_mut().push(event.clone());
+        self.published_awards.borrow_mut().push(event.clone());
         Ok(event.id.clone())
     }
 
-    async fn publish_multi_award(
+    fn prepare_multi_award(
         &self,
         badge_coordinate: &str,
         winner_pubkeys: &[&str],
         period_key: &str,
-    ) -> Result<String, AppError> {
-        let recipients: Vec<String> = winner_pubkeys.iter().map(|pk| (*pk).to_string()).collect();
-        self.multi_awards.borrow_mut().push((
-            badge_coordinate.to_string(),
-            recipients,
-            period_key.to_string(),
-        ));
-        Ok(format!("multi-award-event-{period_key}"))
+    ) -> Result<SignedNostrEvent, AppError> {
+        let mut calls = self.prepare_multi_calls.borrow_mut();
+        *calls += 1;
+        let seq = *calls;
+        let tags = build_multi_badge_award_tags(badge_coordinate, winner_pubkeys, period_key)
+            .map_err(AppError::Relay)?;
+        Ok(SignedNostrEvent {
+            id: format!("multi-award-event-{period_key}-{seq}"),
+            pubkey: ISSUER_PUBKEY.into(),
+            created_at: 1_798_761_700 + seq as i64,
+            kind: 8,
+            content: String::new(),
+            tags,
+            sig: format!("multi-sig-{seq}"),
+        })
     }
 }
 
@@ -258,11 +319,18 @@ impl DiscordClient for FakeDiscord {
 #[derive(Default)]
 struct FakeCampaignClient {
     created: RefCell<Vec<AutomatedCampaign>>,
+    fail_automation_key: RefCell<Option<String>>,
 }
 
 #[async_trait(?Send)]
 impl CampaignClient for FakeCampaignClient {
     async fn create_campaign(&self, campaign: &AutomatedCampaign) -> Result<(), AppError> {
+        if self.fail_automation_key.borrow().as_deref() == Some(campaign.automation_key.as_str()) {
+            return Err(AppError::Api(format!(
+                "campaign {} rejected",
+                campaign.automation_key
+            )));
+        }
         self.created.borrow_mut().push(campaign.clone());
         Ok(())
     }
@@ -311,8 +379,7 @@ fn live_publish_rejects_preview_snapshot_before_any_side_effects() {
     assert!(result.is_err());
     assert_eq!(*repo.load_or_create_calls.borrow(), 0);
     assert!(publisher.definitions.borrow().is_empty());
-    assert!(publisher.single_awards.borrow().is_empty());
-    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(publisher.published_awards.borrow().is_empty());
     assert!(discord.messages.borrow().is_empty());
     assert!(campaigns.created.borrow().is_empty());
 }
@@ -344,8 +411,7 @@ fn live_publish_rejects_final_snapshot_before_period_end_without_side_effects() 
     assert!(matches!(live_result, Err(AppError::Config(_))));
     assert_eq!(*repo.load_or_create_calls.borrow(), 0);
     assert!(publisher.definitions.borrow().is_empty());
-    assert!(publisher.single_awards.borrow().is_empty());
-    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(publisher.published_awards.borrow().is_empty());
     assert!(discord.messages.borrow().is_empty());
     assert!(campaigns.created.borrow().is_empty());
 
@@ -369,8 +435,7 @@ fn live_publish_rejects_final_snapshot_before_period_end_without_side_effects() 
     assert_eq!(preview.status, ShowcaseStatus::Final);
     assert_eq!(*repo.load_or_create_calls.borrow(), 0);
     assert!(publisher.definitions.borrow().is_empty());
-    assert!(publisher.single_awards.borrow().is_empty());
-    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(publisher.published_awards.borrow().is_empty());
     assert!(discord.messages.borrow().is_empty());
     assert!(campaigns.created.borrow().is_empty());
 }
@@ -437,8 +502,7 @@ fn dry_run_succeeds_on_preview_snapshot_with_zero_side_effects() {
 
     assert_eq!(*repo.load_or_create_calls.borrow(), 0);
     assert!(publisher.definitions.borrow().is_empty());
-    assert!(publisher.single_awards.borrow().is_empty());
-    assert!(publisher.multi_awards.borrow().is_empty());
+    assert!(publisher.published_awards.borrow().is_empty());
     assert!(discord.messages.borrow().is_empty());
     assert!(campaigns.created.borrow().is_empty());
 }
@@ -487,9 +551,17 @@ fn live_publish_on_final_snapshot_issues_badges_discord_and_pushes_idempotently(
             TOP_10_2026_BADGE_IMAGE_URL.to_string(),
         )
     );
-    assert_eq!(publisher.single_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow()[0].1.len(), 10);
+    assert_eq!(*publisher.prepare_single_calls.borrow(), 1);
+    assert_eq!(*publisher.prepare_multi_calls.borrow(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 2);
+    assert_eq!(
+        publisher.published_awards.borrow()[1]
+            .tags
+            .iter()
+            .filter(|tag| tag.first().map(String::as_str) == Some("p"))
+            .count(),
+        10
+    );
     assert_eq!(discord.messages.borrow().len(), 1);
     assert_eq!(campaigns.created.borrow().len(), 2);
 
@@ -520,8 +592,9 @@ fn live_publish_on_final_snapshot_issues_badges_discord_and_pushes_idempotently(
     };
     assert_eq!(second_receipt.record, receipt.record);
     assert_eq!(publisher.definitions.borrow().len(), 2);
-    assert_eq!(publisher.single_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow().len(), 1);
+    assert_eq!(*publisher.prepare_single_calls.borrow(), 1);
+    assert_eq!(*publisher.prepare_multi_calls.borrow(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 2);
     assert_eq!(discord.messages.borrow().len(), 1);
     assert_eq!(campaigns.created.borrow().len(), 2);
 }
@@ -580,11 +653,172 @@ fn partial_failure_retry_only_runs_incomplete_steps() {
         panic!("expected Published outcome");
     };
     assert_eq!(publisher.definitions.borrow().len(), 2);
-    assert_eq!(publisher.single_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow().len(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 2);
     assert_eq!(discord.messages.borrow().len(), 1);
     assert_eq!(campaigns.created.borrow().len(), 2);
     assert!(receipt.record.discord_sent_at.is_some());
+    assert!(receipt.record.winner_push_sent_at.is_some());
+    assert!(receipt.record.broadcast_push_sent_at.is_some());
+}
+
+#[test]
+fn retry_after_unrecorded_award_publish_resends_identical_prepared_events() {
+    let snapshot = final_snapshot();
+    let repo = FakeShowcaseRepo::default();
+    *repo.fail_record_year_award.borrow_mut() = true;
+    let publisher = FakePublisher::default();
+    let discord = FakeDiscord::default();
+    let campaigns = FakeCampaignClient::default();
+    let clock = fixed_clock();
+
+    // First attempt publishes the year award to the relay, then fails to record it in D1.
+    let first = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ));
+    assert!(matches!(first, Err(AppError::Repository(_))));
+    assert_eq!(*publisher.prepare_single_calls.borrow(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 1);
+    let first_year_event_id = publisher.published_awards.borrow()[0].id.clone();
+
+    // Recover year-award write, but fail recording the top-10 award after relay publish.
+    *repo.fail_record_year_award.borrow_mut() = false;
+    *repo.fail_record_top10_award.borrow_mut() = true;
+
+    let second = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ));
+    assert!(matches!(second, Err(AppError::Repository(_))));
+    assert_eq!(
+        *publisher.prepare_single_calls.borrow(),
+        1,
+        "retry must not re-sign the #1 award"
+    );
+    assert_eq!(*publisher.prepare_multi_calls.borrow(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 3);
+    assert_eq!(
+        publisher.published_awards.borrow()[1].id,
+        first_year_event_id,
+        "retry must resend the exact prepared #1 award event"
+    );
+    let first_top10_event_id = publisher.published_awards.borrow()[2].id.clone();
+
+    // Recover top-10 write and complete publication.
+    *repo.fail_record_top10_award.borrow_mut() = false;
+
+    let third = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ))
+    .expect("third attempt should finish cleanly");
+
+    let ShowcasePublishOutcome::Published(receipt) = third else {
+        panic!("expected Published outcome");
+    };
+    assert_eq!(*publisher.prepare_single_calls.borrow(), 1);
+    assert_eq!(
+        *publisher.prepare_multi_calls.borrow(),
+        1,
+        "retry must not re-sign the top-10 award"
+    );
+    assert_eq!(publisher.published_awards.borrow().len(), 4);
+    assert_eq!(
+        publisher.published_awards.borrow()[3].id,
+        first_top10_event_id,
+        "retry must resend the exact prepared top-10 award event"
+    );
+    assert_eq!(
+        receipt.record.year_award_event_id.as_deref(),
+        Some(first_year_event_id.as_str())
+    );
+    assert_eq!(
+        receipt.record.top10_award_event_id.as_deref(),
+        Some(first_top10_event_id.as_str())
+    );
+}
+
+#[test]
+fn top10_campaign_failure_still_sends_broadcast_and_retries_only_top10() {
+    let snapshot = final_snapshot();
+    let repo = FakeShowcaseRepo::default();
+    let publisher = FakePublisher::default();
+    let discord = FakeDiscord::default();
+    let campaigns = FakeCampaignClient::default();
+    *campaigns.fail_automation_key.borrow_mut() = Some("diviner-year-2026-top10".into());
+    let clock = fixed_clock();
+
+    let first = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ));
+    assert!(matches!(first, Err(AppError::Api(_))));
+    assert_eq!(campaigns.created.borrow().len(), 1);
+    assert_eq!(
+        campaigns.created.borrow()[0].automation_key,
+        "diviner-year-2026-broadcast"
+    );
+
+    let stored = repo.rows.borrow().get(SHOWCASE_2026_KEY).cloned().unwrap();
+    assert!(stored.winner_push_sent_at.is_none());
+    assert!(stored.broadcast_push_sent_at.is_some());
+
+    *campaigns.fail_automation_key.borrow_mut() = None;
+
+    let second = block_on(publish_showcase_2026(
+        &snapshot,
+        ISSUER_PUBKEY,
+        false,
+        SHOWCASE_URL,
+        true,
+        &clock,
+        &repo,
+        &publisher,
+        &discord,
+        &campaigns,
+    ))
+    .expect("retry after top10 push recovers should succeed");
+
+    let ShowcasePublishOutcome::Published(receipt) = second else {
+        panic!("expected Published outcome");
+    };
+    assert_eq!(campaigns.created.borrow().len(), 2);
+    assert_eq!(
+        campaigns.created.borrow()[1].automation_key,
+        "diviner-year-2026-top10"
+    );
     assert!(receipt.record.winner_push_sent_at.is_some());
     assert!(receipt.record.broadcast_push_sent_at.is_some());
 }
@@ -616,8 +850,7 @@ fn unconfigured_engagement_skips_push_without_marking_sent() {
         panic!("expected Published outcome");
     };
     assert_eq!(publisher.definitions.borrow().len(), 2);
-    assert_eq!(publisher.single_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow().len(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 2);
     assert_eq!(discord.messages.borrow().len(), 1);
     assert!(campaigns.created.borrow().is_empty());
     assert!(receipt.record.discord_sent_at.is_some());
@@ -643,8 +876,7 @@ fn unconfigured_engagement_skips_push_without_marking_sent() {
         panic!("expected Published outcome");
     };
     assert_eq!(publisher.definitions.borrow().len(), 2);
-    assert_eq!(publisher.single_awards.borrow().len(), 1);
-    assert_eq!(publisher.multi_awards.borrow().len(), 1);
+    assert_eq!(publisher.published_awards.borrow().len(), 2);
     assert_eq!(discord.messages.borrow().len(), 1);
     assert_eq!(campaigns.created.borrow().len(), 2);
     assert!(second_receipt.record.winner_push_sent_at.is_some());
