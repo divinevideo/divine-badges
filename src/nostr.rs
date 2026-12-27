@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::awards::AwardDefinition;
+use crate::config::valid_hex_pubkey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsignedNostrEvent {
@@ -95,16 +96,36 @@ pub fn build_badge_definition_event(
     image_url: &str,
     thumb_url: &str,
 ) -> UnsignedNostrEvent {
+    build_badge_definition_event_with_series(award, image_url, thumb_url, None)
+}
+
+pub fn build_badge_definition_event_with_series(
+    award: &AwardDefinition,
+    image_url: &str,
+    thumb_url: &str,
+    series_target: Option<(&str, &str)>,
+) -> UnsignedNostrEvent {
+    let mut tags = vec![
+        vec!["d".into(), award.d_tag.into()],
+        vec!["name".into(), award.badge_name.into()],
+        vec!["description".into(), award.description.into()],
+        vec!["image".into(), image_url.into()],
+        vec!["thumb".into(), thumb_url.into()],
+    ];
+    if let Some((curator_pubkey, relay_url)) = series_target {
+        if let Some(curator) = valid_hex_pubkey(curator_pubkey) {
+            tags.push(vec![
+                "a".into(),
+                format!("30005:{curator}:{}", award.d_tag),
+                relay_url.into(),
+                "series".into(),
+            ]);
+        }
+    }
     UnsignedNostrEvent {
         kind: 30009,
         content: String::new(),
-        tags: vec![
-            vec!["d".into(), award.d_tag.into()],
-            vec!["name".into(), award.badge_name.into()],
-            vec!["description".into(), award.description.into()],
-            vec!["image".into(), image_url.into()],
-            vec!["thumb".into(), thumb_url.into()],
-        ],
+        tags,
     }
 }
 

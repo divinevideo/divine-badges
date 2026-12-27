@@ -1,6 +1,7 @@
+use divine_badges::awards::award_for_period_kind;
 use divine_badges::nostr::{
-    build_badge_award_tags, build_multi_badge_award_event, build_multi_badge_award_tags,
-    SignedNostrEvent,
+    build_badge_award_tags, build_badge_definition_event_with_series,
+    build_multi_badge_award_event, build_multi_badge_award_tags, SignedNostrEvent,
 };
 
 #[test]
@@ -78,4 +79,37 @@ fn multi_badge_award_event_rejects_empty_recipients() {
         build_multi_badge_award_tags("30009:issuer:top-10-diviner-2026", &["", "   "], "2026")
             .is_err()
     );
+}
+
+#[test]
+fn badge_definition_with_series_appends_kind_30005_series_tag() {
+    let award = award_for_period_kind("week").expect("week award");
+    let curator = "a".repeat(64);
+    let event = build_badge_definition_event_with_series(
+        &award,
+        "https://divine.video/og.png",
+        "https://divine.video/og.png",
+        Some((&curator, "wss://relay.divine.video")),
+    );
+
+    assert_eq!(event.kind, 30009);
+    assert!(event.tags.iter().any(|tag| {
+        tag == &vec![
+            String::from("a"),
+            format!("30005:{curator}:diviner-of-the-week"),
+            String::from("wss://relay.divine.video"),
+            String::from("series"),
+        ]
+    }));
+
+    let without_valid = build_badge_definition_event_with_series(
+        &award,
+        "https://divine.video/og.png",
+        "https://divine.video/og.png",
+        Some(("not-a-pubkey", "wss://relay.divine.video")),
+    );
+    assert!(!without_valid
+        .tags
+        .iter()
+        .any(|tag| tag.first().map(String::as_str) == Some("a")));
 }

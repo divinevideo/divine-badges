@@ -51,6 +51,39 @@ export function findTag(tags, key) {
   return tags.find((tag) => tag[0] === key)?.[1];
 }
 
+export function extractSeriesPlaylist(tags, baseUrl = "https://divine.video") {
+  if (!Array.isArray(tags)) {
+    return null;
+  }
+  const parsed = [];
+  for (const tag of tags) {
+    if (!Array.isArray(tag) || tag[0] !== "a" || typeof tag[1] !== "string") {
+      continue;
+    }
+    const parts = tag[1].split(":");
+    if (parts.length < 3 || parts[0] !== "30005") {
+      continue;
+    }
+    const pubkey = parts[1].trim().toLowerCase();
+    const dTag = parts.slice(2).join(":").trim();
+    if (!/^[0-9a-f]{64}$/.test(pubkey) || !dTag) {
+      continue;
+    }
+    const marker = typeof tag[3] === "string" ? tag[3].trim().toLowerCase() : "";
+    parsed.push({
+      coordinate: `30005:${pubkey}:${dTag}`,
+      pubkey,
+      dTag,
+      isSeries: marker === "series",
+      url: `${baseUrl.replace(/\/+$/, "")}/list/${pubkey}/${encodeURIComponent(dTag)}`,
+    });
+  }
+  if (!parsed.length) {
+    return null;
+  }
+  return parsed.find((entry) => entry.isSeries) || parsed[0];
+}
+
 export function coordinateFromBadgeDefinition(badge) {
   return `${badge.kind}:${badge.pubkey}:${findTag(badge.tags, "d")}`;
 }

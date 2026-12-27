@@ -30,6 +30,7 @@ import {
   canAwardBadge,
   coordinateFromBadgeDefinition,
   extractAwardeePubkeys,
+  extractSeriesPlaylist,
   findTag,
   parseRecipientInput,
   shouldOpenAwardPanel,
@@ -424,6 +425,10 @@ function badgePageMarkup(state, canAward, awardState) {
   const medal = badge.image
     ? `<img src="${esc(badge.image)}" alt="">`
     : `<span class="medal-letter">${esc(badge.mark)}</span>`;
+  const seriesPlaylist = extractSeriesPlaylist(state.badge.tags);
+  const seriesCta = seriesPlaylist
+    ? `<a class="series-cta-link" href="${esc(seriesPlaylist.url)}" target="_blank" rel="noreferrer noopener">Watch highlight series &rarr;</a>`
+    : "";
   const editHref = `/b/${encodeURIComponent(routeCoordinate())}/edit`;
   const ownerActions = canAward
     ? `<div class="owner-actions"><a class="edit-badge-link" href="${esc(editHref)}">Edit badge</a></div>`
@@ -442,6 +447,7 @@ function badgePageMarkup(state, canAward, awardState) {
             ${heroMetaPill("Awarded", `${awardCount} ${awardCount === 1 ? "time" : "times"}`)}
             ${heroMetaPill("Kind", String(state.coordinate.kind))}
           </div>
+          ${seriesCta}
           ${ownerActions}
         </div>
         <div class="medal ${esc(badge.variant)}">${medal}</div>

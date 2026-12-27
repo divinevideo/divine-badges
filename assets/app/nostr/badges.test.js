@@ -18,6 +18,7 @@ import {
   deriveBadgeSlug,
   buildHideProfileBadgesEvent,
   extractAwardeePubkeys,
+  extractSeriesPlaylist,
   parseRecipientInput,
   buildProfileBadgeTags,
   coordinateFromBadgeDefinition,
@@ -797,4 +798,33 @@ test("buildFollowAwardeesEvent defaults missing content to empty string", () => 
   });
   assert.equal(event.content, "");
   assert.deepEqual(event.tags, []);
+});
+
+test("extractSeriesPlaylist prefers series-marked kind:30005 a-tags and validates pubkey", () => {
+  const pkA = "a".repeat(64);
+  const pkB = "b".repeat(64);
+  const tags = [
+    ["a", `30005:${pkA}:other-list`, "wss://relay.divine.video"],
+    ["a", `30005:${pkB.toUpperCase()}:diviner-of-the-week`, "wss://relay.divine.video", "series"],
+  ];
+
+  const playlist = extractSeriesPlaylist(tags);
+  assert.deepEqual(playlist, {
+    coordinate: `30005:${pkB}:diviner-of-the-week`,
+    pubkey: pkB,
+    dTag: "diviner-of-the-week",
+    isSeries: true,
+    url: `https://divine.video/list/${pkB}/diviner-of-the-week`,
+  });
+});
+
+test("extractSeriesPlaylist ignores non-30005 and malformed pubkey tags", () => {
+  assert.equal(
+    extractSeriesPlaylist([
+      ["a", "30009:not-hex:diviner-of-the-day"],
+      ["a", "30005:short:diviner-of-the-day", "", "series"],
+      ["a", `30005:${"a".repeat(64)}:`],
+    ]),
+    null
+  );
 });

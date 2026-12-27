@@ -3,7 +3,7 @@ mod wasm_entry {
     use worker::{Context, Env, Method, Request, Response, ScheduleContext, ScheduledEvent};
 
     use crate::clock::{Clock, SystemClock};
-    use crate::config::{binding_string, AppConfig};
+    use crate::config::{binding_string, optional_binding_string, AppConfig};
     use crate::discord::WasmDiscordClient;
     use crate::divine_api::{
         WasmCreatorPeriodStatsClient, WasmDivinerCandidatesClient, WasmPeriodTopVideosClient,
@@ -11,7 +11,7 @@ mod wasm_entry {
     use crate::engagement::{EngagementCampaignClient, NoopCampaignClient, WasmCampaignClient};
     use crate::error::AppError;
     use crate::landing_page::{
-        build_award_winners_page, build_view_with_videos, render_page_with_showcase_2026,
+        build_award_winners_page, build_view_with_videos_and_series, render_page_with_showcase_2026,
     };
     use crate::nip19::encode_npub;
     use crate::nostr::{CrateNostrSigner, NostrSigner};
@@ -78,7 +78,8 @@ mod wasm_entry {
         let stats = WasmCreatorPeriodStatsClient::new(config.divine_api_base_url.clone());
         let publisher =
             WasmRelayClient::new(config.divine_relay_url.clone(), &config.nostr_issuer_nsec)
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| error.to_string())?
+                .with_series_curator(config.divine_series_curator_pubkey.clone());
         let campaigns = EngagementCampaignClient::from_config(&config);
         let discord = WasmDiscordClient::new(config.discord_webhook_url.clone());
         let clock = SystemClock;
@@ -107,10 +108,18 @@ mod wasm_entry {
         let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
             .unwrap_or_else(|_| "https://api.divine.video".into());
         let videos = WasmPeriodTopVideosClient::new(api_base_url);
+        let series_curator = optional_binding_string(&env, "DIVINE_SERIES_CURATOR_PUBKEY");
         let show_showcase_2026 = embedded_showcase_2026()
             .map(|snapshot| snapshot.is_public_at(SystemClock.now()))
             .unwrap_or(false);
-        match build_view_with_videos(&repository, &videos, &creator_base_url).await {
+        match build_view_with_videos_and_series(
+            &repository,
+            &videos,
+            &creator_base_url,
+            series_curator.as_deref(),
+        )
+        .await
+        {
             Ok(view) => {
                 let html = render_page_with_showcase_2026(&view, show_showcase_2026);
                 serve_html_page(&html)

@@ -24,6 +24,10 @@ fn render_page_groups_recent_history_by_award() {
                 slug: "diviner_of_the_day",
                 title: "Diviner of the Day",
                 description: "Daily winners from the closed UTC day.",
+                series_url: Some(
+                    "https://divine.video/list/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/diviner-of-the-day"
+                        .into(),
+                ),
                 total_unique: 1,
                 entries: vec![AwardHistoryEntry {
                     period_key: "2026-04-12".into(),
@@ -38,6 +42,7 @@ fn render_page_groups_recent_history_by_award() {
                 slug: "diviner_of_the_week",
                 title: "Diviner of the Week",
                 description: "Weekly winners from the closed UTC week.",
+                series_url: None,
                 total_unique: 0,
                 entries: vec![],
             },
@@ -45,6 +50,7 @@ fn render_page_groups_recent_history_by_award() {
                 slug: "diviner_of_the_month",
                 title: "Diviner of the Month",
                 description: "Monthly winners from the closed UTC month.",
+                series_url: None,
                 total_unique: 0,
                 entries: vec![],
             },
@@ -57,6 +63,10 @@ fn render_page_groups_recent_history_by_award() {
     assert!(html.contains("rabble"));
     assert!(html.contains("Nothing here yet. Go make some noise."));
     assert!(html.contains("https://rabble.divine.video"));
+    assert!(html.contains("Watch the highlight series &rarr;"));
+    assert!(html.contains(
+        "https://divine.video/list/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/diviner-of-the-day"
+    ));
 }
 
 #[test]
@@ -66,6 +76,7 @@ fn hourly_status_copy_does_not_rewrite_winner_data() {
             slug: "diviner_of_the_day",
             title: "Diviner of the Day",
             description: "Daily winners from the closed UTC day.",
+            series_url: None,
             total_unique: 1,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-04-12".into(),
@@ -80,6 +91,7 @@ fn hourly_status_copy_does_not_rewrite_winner_data() {
 
     assert!(html.contains("Live &middot; checked hourly"));
     assert!(html.contains(">updated daily</a>"));
+    assert!(!html.contains("Watch the highlight series"));
 }
 
 #[test]
@@ -155,6 +167,7 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
             slug: "diviner_of_the_week",
             title: "Diviner of the Week",
             description: "Weekly winners.",
+            series_url: None,
             total_unique: 1,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-W51".into(),
@@ -727,6 +740,7 @@ fn landing_page_omits_explore_more_button_and_script_when_all_unique_winners_are
             slug: "diviner_of_the_month",
             title: "Diviner of the Month",
             description: "Monthly winners.",
+            series_url: None,
             total_unique: 1,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-11".into(),

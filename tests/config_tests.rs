@@ -1,4 +1,6 @@
-use divine_badges::config::{creator_link_for_base, validate_base_url};
+use divine_badges::config::{
+    creator_link_for_base, series_playlist_url_for_base, validate_base_url,
+};
 use url::Url;
 
 const PUBKEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -88,4 +90,38 @@ fn unsafe_subdomain_nip05_values_fall_back_to_npub_link() {
             "unsafe subdomain NIP-05 was accepted: {nip05}"
         );
     }
+}
+
+#[test]
+fn series_playlist_url_builds_native_divine_list_link_for_valid_curator() {
+    let url = series_playlist_url_for_base(
+        "https://divine.video/",
+        Some(&PUBKEY.to_ascii_uppercase()),
+        "diviner-of-the-week",
+    );
+
+    assert_eq!(
+        url.as_deref(),
+        Some(format!("https://divine.video/list/{PUBKEY}/diviner-of-the-week").as_str())
+    );
+}
+
+#[test]
+fn series_playlist_url_rejects_missing_or_invalid_curator_or_d_tag() {
+    assert_eq!(
+        series_playlist_url_for_base("https://divine.video", None, "diviner-of-the-day"),
+        None
+    );
+    assert_eq!(
+        series_playlist_url_for_base(
+            "https://divine.video",
+            Some("not-hex"),
+            "diviner-of-the-day"
+        ),
+        None
+    );
+    assert_eq!(
+        series_playlist_url_for_base("https://divine.video", Some(PUBKEY), "../evil"),
+        None
+    );
 }
