@@ -116,6 +116,13 @@ fn mobile_winner_cards_do_not_reserve_a_removed_score_row() {
 }
 
 #[test]
+fn landing_page_links_to_2026_showcase() {
+    let html = render_page(&LandingPageView { sections: vec![] });
+
+    assert!(html.contains(r#"href="/2026""#));
+}
+
+#[test]
 fn route_path_maps_root_health_and_unknown_paths() {
     assert_eq!(route_path("/"), PublicRoute::LandingPage);
     assert_eq!(route_path("/healthz"), PublicRoute::Health);
