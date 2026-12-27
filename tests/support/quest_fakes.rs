@@ -154,7 +154,7 @@ impl AccountProtection for FakeProtection {
 /// The schedule rows the migration seeds.
 pub fn seeded_schedule() -> Vec<ScheduleEntry> {
     use divine_badges::quests::model::{Confirmation, Variant};
-    include_str!("../../migrations/0009_quests.sql")
+    include_str!("../../migrations/0010_quests.sql")
         .lines()
         .map(str::trim)
         .filter(|line| {

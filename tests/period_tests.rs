@@ -1,5 +1,5 @@
 use chrono::{DateTime, TimeZone, Utc};
-use divine_badges::period::{closed_periods_for_tick, PeriodTarget};
+use divine_badges::period::{closed_periods_for_tick, period_bounds_for_key, PeriodTarget};
 
 fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(year, month, day, hour, minute, second)
@@ -118,4 +118,22 @@ fn non_first_of_month_does_not_process_a_month() {
     let periods = closed_periods_for_tick(utc(2026, 3, 2, 12, 0, 0));
 
     assert!(!periods.iter().any(|period| period.kind == "month"));
+}
+
+#[test]
+fn period_bounds_for_key_resolves_day_week_month_and_rejects_invalid() {
+    assert_eq!(
+        period_bounds_for_key("diviner_of_the_day", "2026-12-26"),
+        Some((utc(2026, 12, 26, 0, 0, 0), utc(2026, 12, 27, 0, 0, 0)))
+    );
+    assert_eq!(
+        period_bounds_for_key("diviner_of_the_week", "2026-W51"),
+        Some((utc(2026, 12, 14, 0, 0, 0), utc(2026, 12, 21, 0, 0, 0)))
+    );
+    assert_eq!(
+        period_bounds_for_key("diviner_of_the_month", "2026-12"),
+        Some((utc(2026, 12, 1, 0, 0, 0), utc(2027, 1, 1, 0, 0, 0)))
+    );
+    assert_eq!(period_bounds_for_key("diviner_of_the_day", "bad"), None);
+    assert_eq!(period_bounds_for_key("unknown", "2026-12-26"), None);
 }

@@ -40,7 +40,7 @@
 ### Task 1: Schema, schedule seed and repository
 
 **Files:**
-- Create: `migrations/0009_quests.sql`, `src/quests/mod.rs`, `src/quests/model.rs`, `src/quests/repository.rs`
+- Create: `migrations/0010_quests.sql`, `src/quests/mod.rs`, `src/quests/model.rs`, `src/quests/repository.rs`
 - Modify: `src/lib.rs` (`pub mod quests;`)
 - Test: `tests/quest_repository_sql_tests.rs`, following the existing `tests/repository_sql_tests.rs` style, which asserts the SQL text and binds
 
@@ -204,7 +204,7 @@
 
 **Files:**
 - Create: `src/quests/adapters.rs` (wasm only): `RelayEarliestEventLookup` and `StubAccountProtection`, which always answers `Unknown`
-- Modify: `src/relay_client.rs` (add `async fn query(&self, filter: serde_json::Value, timeout: Duration) -> Result<Vec<SignedNostrEvent>, AppError>`, reusing the open, AUTH and message loop; it ends on `EOSE` or `CLOSED`), `src/worker_entry.rs`, `src/config.rs` (`quests_enabled`, `quest_holdout_percent`), `wrangler.toml` (`QUESTS_ENABLED = "false"`, `QUEST_HOLDOUT_PERCENT = "10"`), `README.md` (the quest routes, the kill switch, and applying `0009` before the merge)
+- Modify: `src/relay_client.rs` (add `async fn query(&self, filter: serde_json::Value, timeout: Duration) -> Result<Vec<SignedNostrEvent>, AppError>`, reusing the open, AUTH and message loop; it ends on `EOSE` or `CLOSED`), `src/worker_entry.rs`, `src/config.rs` (`quests_enabled`, `quest_holdout_percent`), `wrangler.toml` (`QUESTS_ENABLED = "false"`, `QUEST_HOLDOUT_PERCENT = "10"`), `README.md` (the quest routes, the kill switch, and applying `0010` before the merge)
 - Test: `tests/config_tests.rs`, plus `tests/public_routes` if routing is classified there
 
 - [ ] **Step 1: Write failing tests.**

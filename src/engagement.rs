@@ -8,6 +8,9 @@ use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 
 use crate::models::AwardRun;
+use crate::showcase_2026::{Showcase2026Snapshot, ShowcaseCreator};
+
+pub const SHOWCASE_2026_PUSH_EXPIRES_AT: &str = "2027-01-08T00:00:00Z";
 
 /// The request body for `POST /api/internal/campaigns`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -127,6 +130,96 @@ pub fn broadcast_campaign(run: &AwardRun) -> Option<AutomatedCampaign> {
         recipients: Vec::new(),
         personalized_recipients: Vec::new(),
     })
+}
+
+fn showcase_winner_label(winner: &ShowcaseCreator) -> &str {
+    let display_name = winner.display_name.trim();
+    if !display_name.is_empty() {
+        return display_name;
+    }
+    let name = winner.name.trim();
+    if !name.is_empty() {
+        return name;
+    }
+    "2026's Diviner"
+}
+
+/// Notify the 2026 Top 10 creators with personalized rank and badge copy.
+pub fn showcase_2026_top10_campaign(snapshot: &Showcase2026Snapshot) -> AutomatedCampaign {
+    let personalized_recipients = snapshot
+        .entries
+        .iter()
+        .map(|entry| {
+            let (title, body) = if entry.rank == 1 {
+                (
+                    Some("You're Diviner of the Year 2026!".to_string()),
+                    "You finished #1 on Divine in 2026. See your Diviner of the Year 2026 and Top 10 badges at badges.divine.video/2026.".to_string(),
+                )
+            } else {
+                (
+                    Some("You made the 2026 Top 10!".to_string()),
+                    format!(
+                        "You finished #{} on Divine in 2026. See your Top 10 Diviner 2026 badge at badges.divine.video/2026.",
+                        entry.rank
+                    ),
+                )
+            };
+            PersonalizedRecipient {
+                pubkey: entry.pubkey.clone(),
+                title,
+                body,
+            }
+        })
+        .collect();
+
+    AutomatedCampaign {
+        automation_key: "diviner-year-2026-top10".to_string(),
+        name: "Diviner of the Year 2026 — Top 10".to_string(),
+        category: "engagement".to_string(),
+        title: "You made the 2026 Top 10!".to_string(),
+        body: "See your 2026 Diviner badges and highlights at badges.divine.video/2026."
+            .to_string(),
+        tap_target_type: "app_route".to_string(),
+        tap_target_value: "/following/new".to_string(),
+        segment_type: "explicit_pubkey_list".to_string(),
+        motivation:
+            "Celebrate 2026's Diviner of the Year and Top 10 creators with their rank and badges."
+                .to_string(),
+        success_metric: "Top 10 creator opens their profile and badges".to_string(),
+        guardrail_metric: "Campaign opt-out rate".to_string(),
+        expires_at: SHOWCASE_2026_PUSH_EXPIRES_AT.to_string(),
+        holdout_basis_points: 0,
+        recipients: Vec::new(),
+        personalized_recipients,
+    }
+}
+
+/// Announce the 2026 Diviner of the Year to the opted-in push audience.
+pub fn showcase_2026_broadcast_campaign(snapshot: &Showcase2026Snapshot) -> AutomatedCampaign {
+    let winner = snapshot.winner();
+    let label = showcase_winner_label(winner);
+
+    AutomatedCampaign {
+        automation_key: "diviner-year-2026-broadcast".to_string(),
+        name: "Diviner of the Year 2026 — broadcast".to_string(),
+        category: "engagement".to_string(),
+        title: "Diviner of the Year 2026".to_string(),
+        body: format!(
+            "{label} is Diviner of the Year 2026! Meet the Top 10 at badges.divine.video/2026."
+        ),
+        tap_target_type: "app_route".to_string(),
+        tap_target_value: format!("/profile/{}", winner.pubkey),
+        segment_type: "opted_in_push_audience".to_string(),
+        motivation:
+            "Send 2026's Diviner of the Year an audience and invite the community to celebrate the Top 10."
+                .to_string(),
+        success_metric: "Diviner profile visits and showcase views".to_string(),
+        guardrail_metric: "Campaign opt-out rate".to_string(),
+        expires_at: SHOWCASE_2026_PUSH_EXPIRES_AT.to_string(),
+        holdout_basis_points: 0,
+        recipients: Vec::new(),
+        personalized_recipients: Vec::new(),
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

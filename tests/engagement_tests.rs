@@ -1,5 +1,9 @@
-use divine_badges::engagement::{broadcast_campaign, winner_campaign};
+use divine_badges::engagement::{
+    broadcast_campaign, showcase_2026_broadcast_campaign, showcase_2026_top10_campaign,
+    winner_campaign, SHOWCASE_2026_PUSH_EXPIRES_AT,
+};
 use divine_badges::models::AwardRun;
+use divine_badges::showcase_2026::embedded_showcase_2026;
 
 mod support;
 use support::completed_run;
@@ -87,4 +91,104 @@ fn week_and_month_awards_produce_no_campaigns() {
         assert!(winner_campaign(&run).is_none(), "{period_type}");
         assert!(broadcast_campaign(&run).is_none(), "{period_type}");
     }
+}
+
+#[test]
+fn showcase_2026_top10_campaign_personalizes_winner_and_runners_up() {
+    let snapshot = embedded_showcase_2026().expect("embedded snapshot");
+    let campaign = showcase_2026_top10_campaign(&snapshot);
+
+    assert_eq!(SHOWCASE_2026_PUSH_EXPIRES_AT, "2027-01-08T00:00:00Z");
+    assert_eq!(campaign.automation_key, "diviner-year-2026-top10");
+    assert_eq!(campaign.category, "engagement");
+    assert_eq!(campaign.segment_type, "explicit_pubkey_list");
+    assert_eq!(campaign.tap_target_type, "app_route");
+    assert_eq!(campaign.tap_target_value, "/following/new");
+    assert_eq!(campaign.expires_at, "2027-01-08T00:00:00Z");
+    assert_eq!(campaign.holdout_basis_points, 0);
+    assert!(campaign.recipients.is_empty());
+    assert_eq!(campaign.personalized_recipients.len(), 10);
+
+    let winner_recipient = &campaign.personalized_recipients[0];
+    assert_eq!(winner_recipient.pubkey, snapshot.entries[0].pubkey);
+    assert_eq!(
+        winner_recipient.title.as_deref(),
+        Some("You're Diviner of the Year 2026!")
+    );
+    assert!(
+        winner_recipient.body.contains("#1"),
+        "{}",
+        winner_recipient.body
+    );
+    assert!(
+        winner_recipient.body.contains("badges.divine.video/2026"),
+        "{}",
+        winner_recipient.body
+    );
+
+    for (entry, recipient) in snapshot.entries[1..]
+        .iter()
+        .zip(campaign.personalized_recipients[1..].iter())
+    {
+        assert_eq!(recipient.pubkey, entry.pubkey);
+        assert_eq!(
+            recipient.title.as_deref(),
+            Some("You made the 2026 Top 10!")
+        );
+        assert!(
+            recipient.body.contains(&format!("#{}", entry.rank)),
+            "{}",
+            recipient.body
+        );
+        assert!(
+            recipient.body.contains("badges.divine.video/2026"),
+            "{}",
+            recipient.body
+        );
+    }
+
+    let payload = serde_json::to_value(&campaign).expect("payload");
+    assert_eq!(payload["category"], "engagement");
+    assert_eq!(payload["tapTargetType"], "app_route");
+    assert_eq!(payload["holdoutBasisPoints"], 0);
+    assert_eq!(payload["expiresAt"], "2027-01-08T00:00:00Z");
+    assert_eq!(
+        payload["personalizedRecipients"].as_array().unwrap().len(),
+        10
+    );
+}
+
+#[test]
+fn showcase_2026_broadcast_campaign_targets_opted_in_audience_and_winner_profile() {
+    let snapshot = embedded_showcase_2026().expect("embedded snapshot");
+    let winner = snapshot.winner();
+    let campaign = showcase_2026_broadcast_campaign(&snapshot);
+
+    assert_eq!(campaign.automation_key, "diviner-year-2026-broadcast");
+    assert_eq!(campaign.category, "engagement");
+    assert_eq!(campaign.segment_type, "opted_in_push_audience");
+    assert_eq!(campaign.tap_target_type, "app_route");
+    assert_eq!(
+        campaign.tap_target_value,
+        format!("/profile/{}", winner.pubkey)
+    );
+    assert_eq!(campaign.expires_at, "2027-01-08T00:00:00Z");
+    assert_eq!(campaign.holdout_basis_points, 0);
+    assert!(campaign.recipients.is_empty());
+    assert!(campaign.personalized_recipients.is_empty());
+    assert!(
+        campaign.body.contains(&winner.best_display_name()),
+        "{}",
+        campaign.body
+    );
+    assert!(
+        campaign.body.contains("badges.divine.video/2026"),
+        "{}",
+        campaign.body
+    );
+
+    let payload = serde_json::to_value(&campaign).expect("payload");
+    assert_eq!(payload["category"], "engagement");
+    assert_eq!(payload["tapTargetType"], "app_route");
+    assert!(payload.get("personalizedRecipients").is_none(), "{payload}");
 }

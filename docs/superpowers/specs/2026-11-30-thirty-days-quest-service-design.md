@@ -72,7 +72,7 @@ Each of these is my call, and the reasons follow. Liz confirmed the first two on
 
 ## Data
 
-The new migration is `0009_quests.sql`:
+The new migration is `0010_quests.sql`:
 
 - `quest_accounts`: `pubkey` (primary key), `cohort` (`quest`, `holdout` or `not_eligible`), `tz`, `enroll_tz`, `join_date`, `joined_at`, `deadline`, `max_day`, `featuring_opt_in`, `created_at` and `updated_at`.
 - `quest_schedule`: as described in decision 5.
@@ -81,7 +81,7 @@ The new migration is `0009_quests.sql`:
 
 Retention has no expiry. The account table holds one row per account that opens the quest, including holdout and ineligible accounts. Completions and unlocks hold at most 30 rows per participating account. The schedule is a fixed seed.
 
-**Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0009` before the merge that ships it.
+**Production note.** The preview and production Workers share one D1 database, and the deploy workflow refuses to deploy while a migration is unapplied. Someone with D1 access has to apply `0010` before the merge that ships it.
 
 ## Testing
 

@@ -123,6 +123,54 @@ pub const RELEASE_PUSH_NOTIFICATION_SQL: &str = "UPDATE award_runs \
      SET push_notified_at = NULL \
      WHERE award_slug = ?1 AND period_key = ?2 AND push_notified_at = ?3";
 
+pub const INSERT_SHOWCASE_PUBLICATION_SQL: &str =
+    "INSERT INTO showcase_publications (showcase_key, updated_at) \
+     VALUES (?1, ?2) \
+     ON CONFLICT(showcase_key) DO NOTHING";
+
+pub const SELECT_SHOWCASE_PUBLICATION_SQL: &str = "SELECT showcase_key, \
+     year_definition_event_id, prepared_year_award_event, year_award_event_id, \
+     top10_definition_event_id, prepared_top10_award_event, top10_award_event_id, \
+     discord_sent_at, winner_push_sent_at, broadcast_push_sent_at \
+     FROM showcase_publications \
+     WHERE showcase_key = ?1";
+
+pub const RECORD_SHOWCASE_YEAR_DEFINITION_SQL: &str = "UPDATE showcase_publications \
+     SET year_definition_event_id = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND year_definition_event_id IS NULL";
+
+pub const CLAIM_SHOWCASE_PREPARED_YEAR_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET prepared_year_award_event = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND prepared_year_award_event IS NULL";
+
+pub const RECORD_SHOWCASE_YEAR_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET year_award_event_id = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND year_award_event_id IS NULL";
+
+pub const RECORD_SHOWCASE_TOP10_DEFINITION_SQL: &str = "UPDATE showcase_publications \
+     SET top10_definition_event_id = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND top10_definition_event_id IS NULL";
+
+pub const CLAIM_SHOWCASE_PREPARED_TOP10_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET prepared_top10_award_event = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND prepared_top10_award_event IS NULL";
+
+pub const RECORD_SHOWCASE_TOP10_AWARD_SQL: &str = "UPDATE showcase_publications \
+     SET top10_award_event_id = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND top10_award_event_id IS NULL";
+
+pub const RECORD_SHOWCASE_DISCORD_SENT_SQL: &str = "UPDATE showcase_publications \
+     SET discord_sent_at = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND discord_sent_at IS NULL";
+
+pub const RECORD_SHOWCASE_WINNER_PUSH_SENT_SQL: &str = "UPDATE showcase_publications \
+     SET winner_push_sent_at = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND winner_push_sent_at IS NULL";
+
+pub const RECORD_SHOWCASE_BROADCAST_PUSH_SENT_SQL: &str = "UPDATE showcase_publications \
+     SET broadcast_push_sent_at = ?1, updated_at = ?2 \
+     WHERE showcase_key = ?3 AND broadcast_push_sent_at IS NULL";
+
 pub fn award_run_insert_bindings(run: &AwardRun, now: &str) -> Vec<AwardRunSqlValue> {
     vec![
         text(&run.award_slug),
@@ -235,7 +283,7 @@ mod d1_repository {
     use crate::error::AppError;
     use crate::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim};
     use crate::nostr::SignedNostrEvent;
-    use crate::ports::AwardRepository;
+    use crate::ports::{AwardRepository, ShowcasePublicationRecord, ShowcaseRepository};
     use crate::repository::AwardRunSqlValue;
     use crate::state::AwardRunStatus;
 
@@ -773,6 +821,265 @@ mod d1_repository {
                     JsValue::from_str(award_slug),
                     JsValue::from_str(period_key),
                     JsValue::from_str(&claimed_at.to_rfc3339()),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct StoredShowcasePublication {
+        showcase_key: String,
+        year_definition_event_id: Option<String>,
+        prepared_year_award_event: Option<String>,
+        year_award_event_id: Option<String>,
+        top10_definition_event_id: Option<String>,
+        prepared_top10_award_event: Option<String>,
+        top10_award_event_id: Option<String>,
+        discord_sent_at: Option<String>,
+        winner_push_sent_at: Option<String>,
+        broadcast_push_sent_at: Option<String>,
+    }
+
+    impl From<StoredShowcasePublication> for ShowcasePublicationRecord {
+        fn from(value: StoredShowcasePublication) -> Self {
+            Self {
+                showcase_key: value.showcase_key,
+                year_definition_event_id: value.year_definition_event_id,
+                prepared_year_award_event: value.prepared_year_award_event,
+                year_award_event_id: value.year_award_event_id,
+                top10_definition_event_id: value.top10_definition_event_id,
+                prepared_top10_award_event: value.prepared_top10_award_event,
+                top10_award_event_id: value.top10_award_event_id,
+                discord_sent_at: value.discord_sent_at,
+                winner_push_sent_at: value.winner_push_sent_at,
+                broadcast_push_sent_at: value.broadcast_push_sent_at,
+            }
+        }
+    }
+
+    #[async_trait(?Send)]
+    impl ShowcaseRepository for D1AwardRepository {
+        async fn load_or_create_publication(
+            &self,
+            showcase_key: &str,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<ShowcasePublicationRecord, AppError> {
+            let now_str = now.to_rfc3339();
+            self.db
+                .prepare(crate::repository::INSERT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key), JsValue::from_str(&now_str)])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key)])
+                .map_err(repository_error)?;
+            let row: Option<StoredShowcasePublication> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(Into::into)
+                .ok_or_else(|| AppError::Repository("missing showcase publication row".into()))
+        }
+
+        async fn record_year_definition(
+            &self,
+            showcase_key: &str,
+            event_id: &str,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_YEAR_DEFINITION_SQL)
+                .bind(&[
+                    JsValue::from_str(event_id),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn claim_prepared_year_award(
+            &self,
+            showcase_key: &str,
+            event: &SignedNostrEvent,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<ShowcasePublicationRecord, AppError> {
+            let serialized = serde_json::to_string(event)
+                .map_err(|err| AppError::Repository(err.to_string()))?;
+            self.db
+                .prepare(crate::repository::CLAIM_SHOWCASE_PREPARED_YEAR_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(&serialized),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key)])
+                .map_err(repository_error)?;
+            let row: Option<StoredShowcasePublication> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(Into::into)
+                .ok_or_else(|| AppError::Repository("missing showcase publication row".into()))
+        }
+
+        async fn record_year_award(
+            &self,
+            showcase_key: &str,
+            event_id: &str,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_YEAR_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(event_id),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn record_top10_definition(
+            &self,
+            showcase_key: &str,
+            event_id: &str,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_TOP10_DEFINITION_SQL)
+                .bind(&[
+                    JsValue::from_str(event_id),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn claim_prepared_top10_award(
+            &self,
+            showcase_key: &str,
+            event: &SignedNostrEvent,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<ShowcasePublicationRecord, AppError> {
+            let serialized = serde_json::to_string(event)
+                .map_err(|err| AppError::Repository(err.to_string()))?;
+            self.db
+                .prepare(crate::repository::CLAIM_SHOWCASE_PREPARED_TOP10_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(&serialized),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_SHOWCASE_PUBLICATION_SQL)
+                .bind(&[JsValue::from_str(showcase_key)])
+                .map_err(repository_error)?;
+            let row: Option<StoredShowcasePublication> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(Into::into)
+                .ok_or_else(|| AppError::Repository("missing showcase publication row".into()))
+        }
+
+        async fn record_top10_award(
+            &self,
+            showcase_key: &str,
+            event_id: &str,
+            now: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_TOP10_AWARD_SQL)
+                .bind(&[
+                    JsValue::from_str(event_id),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn record_discord_sent(
+            &self,
+            showcase_key: &str,
+            sent_at: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            let timestamp = sent_at.to_rfc3339();
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_DISCORD_SENT_SQL)
+                .bind(&[
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn record_winner_push_sent(
+            &self,
+            showcase_key: &str,
+            sent_at: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            let timestamp = sent_at.to_rfc3339();
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_WINNER_PUSH_SENT_SQL)
+                .bind(&[
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(showcase_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            Ok(())
+        }
+
+        async fn record_broadcast_push_sent(
+            &self,
+            showcase_key: &str,
+            sent_at: chrono::DateTime<chrono::Utc>,
+        ) -> Result<(), AppError> {
+            let timestamp = sent_at.to_rfc3339();
+            self.db
+                .prepare(crate::repository::RECORD_SHOWCASE_BROADCAST_PUSH_SENT_SQL)
+                .bind(&[
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(&timestamp),
+                    JsValue::from_str(showcase_key),
                 ])
                 .map_err(repository_error)?
                 .run()

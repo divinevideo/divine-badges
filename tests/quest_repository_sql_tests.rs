@@ -8,7 +8,7 @@ use divine_badges::quests::repository::{
     load_unlocks_sql, record_unlock_sql, save_calendar_sql, set_featuring_sql, QuestSqlValue,
 };
 
-const MIGRATION: &str = include_str!("../migrations/0009_quests.sql");
+const MIGRATION: &str = include_str!("../migrations/0010_quests.sql");
 
 /// (day, variant) -> quest_id for every seeded schedule row.
 fn seeded_rows() -> BTreeMap<(u8, String), String> {
