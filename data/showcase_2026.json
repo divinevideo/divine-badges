@@ -3,7 +3,7 @@
   "status": "preview",
   "as_of_utc": "2026-12-27T00:00:00Z",
   "period_start_utc": "2026-01-01T00:00:00Z",
-  "period_end_utc": "2027-01-01T00:00:00Z",
+  "period_end_utc": "2026-12-31T11:00:00Z",
   "entries": [
     {
       "rank": 1,

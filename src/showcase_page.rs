@@ -55,7 +55,7 @@ fn render_preview_banner(snapshot: &Showcase2026Snapshot) -> String {
 
     let as_of = snapshot.as_of_utc.format("%Y-%m-%d %H:%M UTC").to_string();
     format!(
-        r#"<aside class="preview-banner" role="status"><span class="preview-pill">Preview</span><p>Preview standings through <b>{as_of}</b>. Final 2026 results lock on <b>2027-01-01 00:00 UTC</b>.</p></aside>"#,
+        r#"<aside class="preview-banner" role="status"><span class="preview-pill">Preview</span><p>Preview standings through <b>{as_of}</b>. Final 2026 results lock at <b>2027-01-01 00:00 NZDT</b> (2026-12-31 11:00 UTC).</p></aside>"#,
         as_of = escape_html(&as_of),
     )
 }

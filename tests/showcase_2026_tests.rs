@@ -172,7 +172,7 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
 
     let mut final_status = valid_snapshot_json();
     final_status["status"] = serde_json::json!("final");
-    final_status["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
+    final_status["as_of_utc"] = serde_json::json!("2026-12-31T11:00:00Z");
     let parsed_final = parse_and_validate_showcase_snapshot(&final_status.to_string())
         .expect("final status at period_end_utc should be valid");
     assert_eq!(parsed_final.status, ShowcaseStatus::Final);
@@ -216,7 +216,7 @@ fn rejects_uppercase_hex_pubkey_and_top_video_event_id() {
 fn rejects_final_snapshot_with_as_of_before_period_end() {
     let mut premature_final = valid_snapshot_json();
     premature_final["status"] = serde_json::json!("final");
-    // Embedded fixture has as_of_utc 2026-12-27T00:00:00Z < period_end_utc 2027-01-01T00:00:00Z.
+    // Embedded fixture has as_of_utc 2026-12-27T00:00:00Z < period_end_utc 2026-12-31T11:00:00Z (Jan 1 00:00 NZDT).
     assert!(matches!(
         parse_and_validate_showcase_snapshot(&premature_final.to_string()),
         Err(AppError::Config(_))
@@ -224,7 +224,7 @@ fn rejects_final_snapshot_with_as_of_before_period_end() {
 
     let mut one_second_early = valid_snapshot_json();
     one_second_early["status"] = serde_json::json!("final");
-    one_second_early["as_of_utc"] = serde_json::json!("2026-12-31T23:59:59Z");
+    one_second_early["as_of_utc"] = serde_json::json!("2026-12-31T10:59:59Z");
     assert!(matches!(
         parse_and_validate_showcase_snapshot(&one_second_early.to_string()),
         Err(AppError::Config(_))
@@ -232,29 +232,29 @@ fn rejects_final_snapshot_with_as_of_before_period_end() {
 
     let mut exact_boundary = valid_snapshot_json();
     exact_boundary["status"] = serde_json::json!("final");
-    exact_boundary["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
+    exact_boundary["as_of_utc"] = serde_json::json!("2026-12-31T11:00:00Z");
     assert!(parse_and_validate_showcase_snapshot(&exact_boundary.to_string()).is_ok());
 }
 
 #[test]
-fn showcase_is_only_public_when_final_and_at_or_after_jan_1_2027_utc() {
+fn showcase_is_only_public_when_final_and_at_or_after_jan_1_2027_nzdt() {
     let preview = embedded_showcase_2026().unwrap();
-    let before_midnight = "2026-12-31T23:59:59Z".parse().unwrap();
-    let midnight_jan_1 = "2027-01-01T00:00:00Z".parse().unwrap();
-    let after_midnight = "2027-01-01T00:00:01Z".parse().unwrap();
+    let before_midnight_nz = "2026-12-31T10:59:59Z".parse().unwrap();
+    let midnight_jan_1_nz = "2026-12-31T11:00:00Z".parse().unwrap();
+    let after_midnight_nz = "2026-12-31T11:00:01Z".parse().unwrap();
 
-    assert!(!preview.is_public_at(before_midnight));
-    assert!(!preview.is_public_at(midnight_jan_1));
-    assert!(!preview.is_public_at(after_midnight));
+    assert!(!preview.is_public_at(before_midnight_nz));
+    assert!(!preview.is_public_at(midnight_jan_1_nz));
+    assert!(!preview.is_public_at(after_midnight_nz));
 
     let mut final_json = valid_snapshot_json();
     final_json["status"] = serde_json::json!("final");
-    final_json["as_of_utc"] = serde_json::json!("2027-01-01T00:00:00Z");
+    final_json["as_of_utc"] = serde_json::json!("2026-12-31T11:00:00Z");
     let final_snapshot = parse_and_validate_showcase_snapshot(&final_json.to_string()).unwrap();
 
-    assert!(!final_snapshot.is_public_at(before_midnight));
-    assert!(final_snapshot.is_public_at(midnight_jan_1));
-    assert!(final_snapshot.is_public_at(after_midnight));
+    assert!(!final_snapshot.is_public_at(before_midnight_nz));
+    assert!(final_snapshot.is_public_at(midnight_jan_1_nz));
+    assert!(final_snapshot.is_public_at(after_midnight_nz));
 }
 
 #[test]

@@ -1,13 +1,19 @@
+use std::collections::HashMap;
+
 use futures::future::join_all;
+use serde::Serialize;
 use url::Url;
 
 use crate::awards::award_catalog;
 use crate::config::creator_link_for_base;
 use crate::error::AppError;
+use crate::models::AwardRun;
 use crate::period::period_bounds_for_key;
 use crate::ports::{AwardRepository, PeriodTopVideosClient};
 
 const HISTORY_LIMIT: usize = 5;
+const DEDUP_SCAN_LIMIT: usize = 1_000;
+const EXPLORE_MAX_LIMIT: usize = 10;
 const PERIOD_TOP_VIDEOS_LIMIT: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,32 +23,69 @@ pub enum PublicRoute {
     NotFound,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AwardVideoThumb {
     pub title: String,
     pub thumbnail: String,
     pub video_url: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AwardHistoryEntry {
     pub period_key: String,
     pub winner_name: String,
     pub winner_picture: Option<String>,
     pub profile_url: String,
+    pub win_count: usize,
     pub top_videos: Vec<AwardVideoThumb>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AwardHistorySection {
+    pub slug: &'static str,
     pub title: &'static str,
     pub description: &'static str,
+    pub total_unique: usize,
     pub entries: Vec<AwardHistoryEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LandingPageView {
     pub sections: Vec<AwardHistorySection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AwardWinnersPage {
+    pub award_slug: String,
+    pub entries: Vec<AwardHistoryEntry>,
+    pub next_offset: Option<usize>,
+    pub total_unique: usize,
+}
+
+/// Deduplicate completed award runs by `winner_pubkey` (case-insensitive),
+/// preserving each creator's most recent win (assuming `runs` is ordered by
+/// `period_key DESC`) and counting their total wins in that award category.
+pub fn deduplicate_runs_by_winner(runs: Vec<AwardRun>) -> Vec<(AwardRun, usize)> {
+    let mut index_by_pubkey: HashMap<String, usize> = HashMap::new();
+    let mut unique: Vec<(AwardRun, usize)> = Vec::new();
+
+    for run in runs {
+        let Some(pubkey) = run.winner_pubkey.as_deref() else {
+            continue;
+        };
+        let key = pubkey.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(&idx) = index_by_pubkey.get(&key) {
+            unique[idx].1 += 1;
+        } else {
+            index_by_pubkey.insert(key, unique.len());
+            unique.push((run, 1));
+        }
+    }
+
+    unique
 }
 
 pub fn route_path(path: &str) -> PublicRoute {
@@ -83,15 +126,18 @@ pub async fn build_view_with_videos<R: AwardRepository, V: PeriodTopVideosClient
     let base = creator_base_url.trim().trim_end_matches('/');
     let mut section_runs = Vec::new();
     for award in award_catalog() {
-        let runs = repository
-            .load_recent_completed_runs(award.slug, HISTORY_LIMIT)
+        let raw_runs = repository
+            .load_recent_completed_runs(award.slug, DEDUP_SCAN_LIMIT)
             .await?;
-        section_runs.push((award, runs));
+        let unique = deduplicate_runs_by_winner(raw_runs);
+        let total_unique = unique.len();
+        let page: Vec<(AwardRun, usize)> = unique.into_iter().take(HISTORY_LIMIT).collect();
+        section_runs.push((award, total_unique, page));
     }
 
     let mut pending_fetches = Vec::new();
-    for (section_idx, (award, runs)) in section_runs.iter().enumerate() {
-        for (run_idx, run) in runs.iter().enumerate() {
+    for (section_idx, (award, _total, runs)) in section_runs.iter().enumerate() {
+        for (run_idx, (run, _win_count)) in runs.iter().enumerate() {
             let Some(pubkey) = run.winner_pubkey.as_deref() else {
                 continue;
             };
@@ -112,55 +158,127 @@ pub async fn build_view_with_videos<R: AwardRepository, V: PeriodTopVideosClient
     ))
     .await;
 
-    let mut thumbs_by_slot = std::collections::HashMap::with_capacity(fetched.len());
+    let mut thumbs_by_slot = HashMap::with_capacity(fetched.len());
     for (slot, thumbs) in fetched {
         thumbs_by_slot.insert(slot, thumbs);
     }
 
     let mut sections = Vec::new();
-    for (section_idx, (award, runs)) in section_runs.into_iter().enumerate() {
+    for (section_idx, (award, total_unique, runs)) in section_runs.into_iter().enumerate() {
         let entries = runs
             .into_iter()
             .enumerate()
-            .filter_map(|(run_idx, run)| {
-                let pubkey = run.winner_pubkey?;
-                let top_videos = thumbs_by_slot
+            .filter_map(|(run_idx, (run, win_count))| {
+                let thumbs = thumbs_by_slot
                     .remove(&(section_idx, run_idx))
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|video| AwardVideoThumb {
-                        title: video.title,
-                        thumbnail: video.thumbnail,
-                        video_url: format!("{base}/video/{}", video.event_id),
-                    })
-                    .collect();
-                Some(AwardHistoryEntry {
-                    period_key: run.period_key,
-                    winner_name: run
-                        .winner_display_name
-                        .or(run.winner_name)
-                        .unwrap_or_else(|| pubkey.chars().take(8).collect()),
-                    winner_picture: run
-                        .winner_picture
-                        .and_then(|picture| (!picture.trim().is_empty()).then_some(picture)),
-                    profile_url: creator_link_for_base(
-                        creator_base_url,
-                        run.winner_nip05.as_deref(),
-                        &pubkey,
-                    ),
-                    top_videos,
-                })
+                    .unwrap_or_default();
+                build_entry(run, win_count, thumbs, creator_base_url, base)
             })
             .collect();
 
         sections.push(AwardHistorySection {
+            slug: award.slug,
             title: award.badge_name,
             description: award.description,
+            total_unique,
             entries,
         });
     }
 
     Ok(LandingPageView { sections })
+}
+
+pub async fn build_award_winners_page<R: AwardRepository, V: PeriodTopVideosClient>(
+    repository: &R,
+    videos: &V,
+    award_slug: &str,
+    creator_base_url: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<AwardWinnersPage, AppError> {
+    if !award_catalog().iter().any(|award| award.slug == award_slug) {
+        return Err(AppError::Config(format!("unknown award slug {award_slug}")));
+    }
+    let page_limit = limit.clamp(1, EXPLORE_MAX_LIMIT);
+    let base = creator_base_url.trim().trim_end_matches('/');
+
+    let raw_runs = repository
+        .load_recent_completed_runs(award_slug, DEDUP_SCAN_LIMIT)
+        .await?;
+    let unique = deduplicate_runs_by_winner(raw_runs);
+    let total_unique = unique.len();
+
+    let slice: Vec<(AwardRun, usize)> = unique.into_iter().skip(offset).take(page_limit).collect();
+    let end = offset.saturating_add(slice.len());
+    let next_offset = (end < total_unique).then_some(end);
+
+    let fetched = join_all(slice.iter().enumerate().map(|(idx, (run, _))| {
+        let pubkey = run.winner_pubkey.clone();
+        let bounds = period_bounds_for_key(award_slug, &run.period_key);
+        async move {
+            let thumbs = match (pubkey, bounds) {
+                (Some(pk), Some((start, end))) => videos
+                    .top_videos_for_period(&pk, start, end, PERIOD_TOP_VIDEOS_LIMIT)
+                    .await
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            (idx, thumbs)
+        }
+    }))
+    .await;
+
+    let mut thumbs_by_idx = HashMap::with_capacity(fetched.len());
+    for (idx, thumbs) in fetched {
+        thumbs_by_idx.insert(idx, thumbs);
+    }
+
+    let entries = slice
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, (run, win_count))| {
+            let thumbs = thumbs_by_idx.remove(&idx).unwrap_or_default();
+            build_entry(run, win_count, thumbs, creator_base_url, base)
+        })
+        .collect();
+
+    Ok(AwardWinnersPage {
+        award_slug: award_slug.to_string(),
+        entries,
+        next_offset,
+        total_unique,
+    })
+}
+
+fn build_entry(
+    run: AwardRun,
+    win_count: usize,
+    thumbs: Vec<crate::divine_api::PeriodVideoThumb>,
+    creator_base_url: &str,
+    trimmed_base: &str,
+) -> Option<AwardHistoryEntry> {
+    let pubkey = run.winner_pubkey?;
+    let top_videos = thumbs
+        .into_iter()
+        .map(|video| AwardVideoThumb {
+            title: video.title,
+            thumbnail: video.thumbnail,
+            video_url: format!("{trimmed_base}/video/{}", video.event_id),
+        })
+        .collect();
+    Some(AwardHistoryEntry {
+        period_key: run.period_key,
+        winner_name: run
+            .winner_display_name
+            .or(run.winner_name)
+            .unwrap_or_else(|| pubkey.chars().take(8).collect()),
+        winner_picture: run
+            .winner_picture
+            .and_then(|picture| (!picture.trim().is_empty()).then_some(picture)),
+        profile_url: creator_link_for_base(creator_base_url, run.winner_nip05.as_deref(), &pubkey),
+        win_count,
+        top_videos,
+    })
 }
 
 pub fn render_page(view: &LandingPageView) -> String {
@@ -181,10 +299,21 @@ pub fn render_page_with_showcase_2026(view: &LandingPageView, show_showcase_2026
         ""
     };
 
+    let has_more = view
+        .sections
+        .iter()
+        .any(|section| section.total_unique > section.entries.len() && !section.slug.is_empty());
+    let script_tag = if has_more {
+        r#"<script type="module" src="/app/views/landing.js"></script>"#
+    } else {
+        ""
+    };
+
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav><header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p>{showcase_callout}</header>{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main></body></html>"#,
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav><header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p>{showcase_callout}</header>{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
         css = page_css(),
         showcase_callout = showcase_callout,
+        script_tag = script_tag,
     )
     .replacen("updated daily", "checked hourly", 1)
 }
@@ -221,27 +350,39 @@ fn render_section(section: &AwardHistorySection) -> String {
             .join("")
     };
 
+    let explore_more = if section.total_unique > section.entries.len() && !section.slug.is_empty() {
+        format!(
+            r#"<div class="explore-more"><button type="button" class="load-more-btn" data-award-slug="{award_slug}" data-next-offset="{shown}" data-total="{total}">Explore more winners ({shown} of {total} shown) →</button></div>"#,
+            award_slug = escape_html(section.slug),
+            shown = section.entries.len(),
+            total = section.total_unique,
+        )
+    } else {
+        String::new()
+    };
+
     format!(
-        r#"<section class="award award--{slug}"><header class="award-head"><p class="eyebrow">{eyebrow}</p><h2>{title}</h2><p class="deck">{deck}</p></header><ol class="winners">{entries}</ol></section>"#,
+        r#"<section class="award award--{slug}"><header class="award-head"><p class="eyebrow">{eyebrow}</p><h2>{title}</h2><p class="deck">{deck}</p></header><ol class="winners" data-award-slug="{award_slug}">{entries}</ol>{explore_more}</section>"#,
         slug = slug_class,
+        award_slug = escape_html(section.slug),
         eyebrow = eyebrow,
         title = escape_html(section.title),
         deck = deck,
-        entries = entries
+        entries = entries,
+        explore_more = explore_more,
     )
 }
 
 fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
-    let media = if let Some(picture) = &entry.winner_picture {
-        format!(
+    let media = match entry.winner_picture.as_deref() {
+        Some(picture) if is_safe_https_url(picture) => format!(
             r#"<div class="badge"><img src="{src}" alt="" loading="lazy"></div>"#,
             src = escape_html(picture),
-        )
-    } else {
-        format!(
+        ),
+        _ => format!(
             r#"<div class="badge"><span class="placeholder">{initial}</span></div>"#,
             initial = escape_html(&initials(&entry.winner_name)),
-        )
+        ),
     };
 
     let stamp = if rank == 0 {
@@ -258,13 +399,23 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
         " winner--with-thumbs"
     };
 
+    let period_label = if entry.win_count > 1 {
+        format!(
+            "{} &middot; {} wins",
+            escape_html(&entry.period_key),
+            entry.win_count
+        )
+    } else {
+        escape_html(&entry.period_key)
+    };
+
     format!(
-        r#"<li class="winner{rank_class}{thumbs_class}"><div class="winner-id">{media}<div class="body">{stamp}<span class="period">{period}</span><a class="name" href="{url}">{name}</a></div></div>{thumbs}</li>"#,
+        r#"<li class="winner{rank_class}{thumbs_class}"><div class="winner-id">{media}<div class="body">{stamp}<span class="period">{period_label}</span><a class="name" href="{url}">{name}</a></div></div>{thumbs}</li>"#,
         rank_class = rank_class,
         thumbs_class = thumbs_class,
         media = media,
         stamp = stamp,
-        period = escape_html(&entry.period_key),
+        period_label = period_label,
         url = escape_html(&entry.profile_url),
         name = escape_html(&entry.winner_name),
         thumbs = thumbs,
@@ -289,7 +440,7 @@ fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
                 String::new()
             } else {
                 format!(
-                    r#"<span class="thumb-title">{}</span>"#,
+                    r#"<span class="thumb-title"><span class="thumb-title-text">{}</span></span>"#,
                     escape_html(trimmed_title)
                 )
             };
@@ -412,7 +563,16 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .thumb-card:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--dark)}
 .thumb-card img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb-play{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:rgba(7,36,27,.84);color:var(--yellow);display:grid;place-items:center;font-size:.64rem;line-height:1;border:1.5px solid rgba(249,247,246,.7)}
-.thumb-title{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(to top,rgba(7,36,27,.92),rgba(7,36,27,.45) 65%,transparent);color:var(--off);font-size:.66rem;font-weight:600;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.thumb-title{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(to top,rgba(7,36,27,.92),rgba(7,36,27,.45) 65%,transparent);color:var(--off);font-size:.66rem;font-weight:600;line-height:1.15}
+.thumb-title-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.explore-more{margin-top:20px;display:flex;justify-content:center}
+.load-more-btn{appearance:none;cursor:pointer;font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.98rem;color:var(--dark);background:var(--mint);border:2px solid var(--dark);border-radius:999px;padding:12px 24px;box-shadow:5px 5px 0 var(--green);transition:transform .16s cubic-bezier(.2,.7,.3,1),box-shadow .16s cubic-bezier(.2,.7,.3,1),opacity .16s ease}
+.load-more-btn:hover:not(:disabled){transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--green)}
+.load-more-btn:disabled{opacity:.7;cursor:wait}
+.award--weekly .load-more-btn{background:var(--yellow);box-shadow:5px 5px 0 var(--pink)}
+.award--weekly .load-more-btn:hover:not(:disabled){box-shadow:7px 7px 0 var(--pink)}
+.award--monthly .load-more-btn{background:var(--pink);box-shadow:5px 5px 0 var(--violet)}
+.award--monthly .load-more-btn:hover:not(:disabled){box-shadow:7px 7px 0 var(--violet)}
 .winner:hover{transform:translate(-3px,-3px);box-shadow:9px 9px 0 var(--green)}
 .winner--first{background:var(--mint);box-shadow:6px 6px 0 var(--yellow)}
 .winner--first:hover{box-shadow:9px 9px 0 var(--yellow)}
@@ -473,7 +633,7 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card{animation:none;transition:none}
-  .winner:hover,.showcase-callout:hover,.thumb-card:hover{transform:none}
+  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card,.load-more-btn{animation:none;transition:none}
+  .winner:hover,.showcase-callout:hover,.thumb-card:hover,.load-more-btn:hover:not(:disabled){transform:none}
 }"#
 }

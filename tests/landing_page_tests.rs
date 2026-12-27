@@ -1,34 +1,51 @@
-use divine_badges::divine_api::{build_period_top_videos_url, parse_period_top_videos_response};
-use divine_badges::landing_page::{
-    render_page, render_page_with_showcase_2026, route_path, AwardHistoryEntry,
-    AwardHistorySection, AwardVideoThumb, LandingPageView, PublicRoute,
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use divine_badges::divine_api::{
+    build_period_top_videos_url, parse_period_top_videos_response, PeriodVideoThumb,
 };
+use divine_badges::error::AppError;
+use divine_badges::landing_page::{
+    build_award_winners_page, build_view_with_videos, deduplicate_runs_by_winner, render_page,
+    render_page_with_showcase_2026, route_path, AwardHistoryEntry, AwardHistorySection,
+    AwardVideoThumb, LandingPageView, PublicRoute,
+};
+use divine_badges::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim};
+use divine_badges::nostr::SignedNostrEvent;
+use divine_badges::ports::{AwardRepository, PeriodTopVideosClient};
 use divine_badges::profile::DIVINE_BADGES_PROFILE;
 use divine_badges::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
+use futures::executor::block_on;
 
 #[test]
 fn render_page_groups_recent_history_by_award() {
     let html = render_page(&LandingPageView {
         sections: vec![
             AwardHistorySection {
+                slug: "diviner_of_the_day",
                 title: "Diviner of the Day",
                 description: "Daily winners from the closed UTC day.",
+                total_unique: 1,
                 entries: vec![AwardHistoryEntry {
                     period_key: "2026-04-12".into(),
                     winner_name: "rabble".into(),
                     winner_picture: Some("https://cdn.divine.video/rabble.png".into()),
                     profile_url: "https://rabble.divine.video".into(),
+                    win_count: 1,
                     top_videos: vec![],
                 }],
             },
             AwardHistorySection {
+                slug: "diviner_of_the_week",
                 title: "Diviner of the Week",
                 description: "Weekly winners from the closed UTC week.",
+                total_unique: 0,
                 entries: vec![],
             },
             AwardHistorySection {
+                slug: "diviner_of_the_month",
                 title: "Diviner of the Month",
                 description: "Monthly winners from the closed UTC month.",
+                total_unique: 0,
                 entries: vec![],
             },
         ],
@@ -46,13 +63,16 @@ fn render_page_groups_recent_history_by_award() {
 fn hourly_status_copy_does_not_rewrite_winner_data() {
     let html = render_page(&LandingPageView {
         sections: vec![AwardHistorySection {
+            slug: "diviner_of_the_day",
             title: "Diviner of the Day",
             description: "Daily winners from the closed UTC day.",
+            total_unique: 1,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-04-12".into(),
                 winner_name: "updated daily".into(),
                 winner_picture: None,
                 profile_url: "https://divine.video/example".into(),
+                win_count: 1,
                 top_videos: vec![],
             }],
         }],
@@ -132,13 +152,16 @@ fn landing_page_hides_2026_showcase_callout_until_public() {
 fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
     let html = render_page(&LandingPageView {
         sections: vec![AwardHistorySection {
+            slug: "diviner_of_the_week",
             title: "Diviner of the Week",
             description: "Weekly winners.",
+            total_unique: 1,
             entries: vec![AwardHistoryEntry {
                 period_key: "2026-W51".into(),
                 winner_name: "imrdaviis".into(),
                 winner_picture: Some("https://media.divine.video/avatar.png".into()),
                 profile_url: "https://imrdaviis.divine.video".into(),
+                win_count: 1,
                 top_videos: vec![
                     AwardVideoThumb {
                         title: "DIY <script>Hammer".into(),
@@ -393,4 +416,329 @@ fn public_routes_classify_2026_showcase_and_badge_artwork() {
         classify_public_route("/2026/extra"),
         PublicRouteMatch::NotFound
     );
+    assert_eq!(
+        classify_public_route("/api/awards/diviner_of_the_day/winners"),
+        PublicRouteMatch::AwardWinnersApi
+    );
+    assert_eq!(
+        classify_public_route("/api/awards/diviner_of_the_week/winners"),
+        PublicRouteMatch::AwardWinnersApi
+    );
+    assert_eq!(
+        classify_public_route("/api/awards/diviner_of_the_month/winners"),
+        PublicRouteMatch::AwardWinnersApi
+    );
+    assert_eq!(
+        classify_public_route("/api/awards/unknown_award/winners"),
+        PublicRouteMatch::NotFound
+    );
+    assert_eq!(
+        classify_public_route("/app/views/landing.js"),
+        PublicRouteMatch::AppAsset(PublicAppAsset::ViewsLandingJs)
+    );
+}
+
+fn completed_winner_run(slug: &str, period_key: &str, pubkey: &str, name: &str) -> AwardRun {
+    let mut run = AwardRun::completed(slug, period_key, "daily", "evt1");
+    run.winner_pubkey = Some(pubkey.to_string());
+    run.winner_display_name = Some(name.to_string());
+    run.winner_nip05 = Some(format!("{name}@divine.video"));
+    run
+}
+
+struct StubRunsRepo {
+    runs_by_slug: std::collections::HashMap<String, Vec<AwardRun>>,
+}
+
+#[async_trait(?Send)]
+impl AwardRepository for StubRunsRepo {
+    async fn insert_badge_definition_seed(
+        &self,
+        _record: &BadgeDefinitionRecord,
+    ) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn load_badge_definition(
+        &self,
+        _award_slug: &str,
+    ) -> Result<Option<BadgeDefinitionRecord>, AppError> {
+        unimplemented!()
+    }
+    async fn save_badge_definition(&self, _record: &BadgeDefinitionRecord) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn upsert_award_run(&self, _run: AwardRun) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_winner(&self, _proposed: &AwardRun) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_prepared_award(
+        &self,
+        _award_slug: &str,
+        _period_key: &str,
+        _proposed: &SignedNostrEvent,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn load_recent_completed_runs(
+        &self,
+        award_slug: &str,
+        limit: usize,
+    ) -> Result<Vec<AwardRun>, AppError> {
+        Ok(self
+            .runs_by_slug
+            .get(award_slug)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .take(limit)
+            .collect())
+    }
+    async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_definition_failed(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_preparation_failed(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_award_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_awarded(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_discord_delivery(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+        _: DateTime<Utc>,
+    ) -> Result<DiscordDeliveryClaim, AppError> {
+        unimplemented!()
+    }
+    async fn mark_discord_pending(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_completed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_skipped_inactive(&self, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_push_notification(
+        &self,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+    ) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn claim_digest_notification(
+        &self,
+        _: &str,
+        _: DateTime<Utc>,
+        _: usize,
+    ) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn digest_already_notified(&self, _: &str) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn release_digest_notification(&self, _: &str, _: DateTime<Utc>) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn release_push_notification(
+        &self,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        unimplemented!()
+    }
+}
+
+struct StubVideosClient;
+
+#[async_trait(?Send)]
+impl PeriodTopVideosClient for StubVideosClient {
+    async fn top_videos_for_period(
+        &self,
+        author_pubkey: &str,
+        _start: DateTime<Utc>,
+        _end: DateTime<Utc>,
+        _limit: usize,
+    ) -> Result<Vec<PeriodVideoThumb>, AppError> {
+        Ok(vec![PeriodVideoThumb {
+            event_id: format!("{:0<64}", author_pubkey.chars().take(8).collect::<String>()),
+            title: format!("Clip for {}", &author_pubkey[..4]),
+            thumbnail: format!("https://media.divine.video/{}.jpg", &author_pubkey[..4]),
+        }])
+    }
+}
+
+#[test]
+fn deduplicate_runs_by_winner_keeps_latest_win_and_counts_repeats_case_insensitively() {
+    let pk_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let pk_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let mut empty_run = AwardRun::completed("diviner_of_the_day", "2026-12-21", "daily", "e0");
+    empty_run.winner_pubkey = None;
+
+    let runs = vec![
+        completed_winner_run("diviner_of_the_day", "2026-12-26", pk_a, "imrdaviis"),
+        completed_winner_run("diviner_of_the_day", "2026-12-25", pk_b, "nate"),
+        completed_winner_run(
+            "diviner_of_the_day",
+            "2026-12-24",
+            &pk_a.to_ascii_uppercase(),
+            "imrdaviis",
+        ),
+        empty_run,
+        completed_winner_run("diviner_of_the_day", "2026-12-23", pk_a, "imrdaviis"),
+    ];
+
+    let deduped = deduplicate_runs_by_winner(runs);
+    assert_eq!(deduped.len(), 2);
+    assert_eq!(deduped[0].0.period_key, "2026-12-26");
+    assert_eq!(deduped[0].1, 3);
+    assert_eq!(deduped[1].0.period_key, "2026-12-25");
+    assert_eq!(deduped[1].1, 1);
+}
+
+#[test]
+fn build_view_and_winners_page_deduplicate_and_paginate_unique_winners() {
+    let mut daily_runs = Vec::new();
+    // Creator 0 wins twice, creators 1..=7 win once -> 8 unique winners across 9 runs.
+    daily_runs.push(completed_winner_run(
+        "diviner_of_the_day",
+        "2026-12-26",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "creator0",
+    ));
+    daily_runs.push(completed_winner_run(
+        "diviner_of_the_day",
+        "2026-12-25",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "creator0",
+    ));
+    for idx in 1..=7u8 {
+        let pk = format!("{idx:064x}");
+        let day = 25 - idx;
+        daily_runs.push(completed_winner_run(
+            "diviner_of_the_day",
+            &format!("2026-12-{day:02}"),
+            &pk,
+            &format!("creator{idx}"),
+        ));
+    }
+
+    let mut runs_by_slug = std::collections::HashMap::new();
+    runs_by_slug.insert("diviner_of_the_day".to_string(), daily_runs);
+    let repo = StubRunsRepo { runs_by_slug };
+    let videos = StubVideosClient;
+
+    let view = block_on(build_view_with_videos(
+        &repo,
+        &videos,
+        "https://divine.video",
+    ))
+    .unwrap();
+    let daily = &view.sections[0];
+    assert_eq!(daily.slug, "diviner_of_the_day");
+    assert_eq!(daily.total_unique, 8);
+    assert_eq!(daily.entries.len(), 5);
+    assert_eq!(daily.entries[0].winner_name, "creator0");
+    assert_eq!(daily.entries[0].win_count, 2);
+    assert_eq!(daily.entries[0].top_videos.len(), 1);
+    assert_eq!(daily.entries[4].winner_name, "creator4");
+
+    let html = render_page(&view);
+    assert!(html.contains("2026-12-26 &middot; 2 wins"));
+    assert!(html.contains(r#"class="load-more-btn""#));
+    assert!(html.contains("Explore more winners (5 of 8 shown) →"));
+    assert!(html.contains(r#"src="/app/views/landing.js""#));
+
+    // Page 2 from offset 5 with limit 2 returns creators 5 and 6 with next_offset = Some(7).
+    let page2 = block_on(build_award_winners_page(
+        &repo,
+        &videos,
+        "diviner_of_the_day",
+        "https://divine.video",
+        5,
+        2,
+    ))
+    .unwrap();
+    assert_eq!(page2.total_unique, 8);
+    assert_eq!(page2.entries.len(), 2);
+    assert_eq!(page2.entries[0].winner_name, "creator5");
+    assert_eq!(page2.entries[1].winner_name, "creator6");
+    assert_eq!(page2.entries[0].top_videos.len(), 1);
+    assert_eq!(page2.next_offset, Some(7));
+
+    // Final page from offset 7 returns creator 7 with next_offset = None.
+    let page3 = block_on(build_award_winners_page(
+        &repo,
+        &videos,
+        "diviner_of_the_day",
+        "https://divine.video",
+        7,
+        6,
+    ))
+    .unwrap();
+    assert_eq!(page3.entries.len(), 1);
+    assert_eq!(page3.entries[0].winner_name, "creator7");
+    assert_eq!(page3.next_offset, None);
+
+    // Unknown slug returns Config error.
+    let bad = block_on(build_award_winners_page(
+        &repo,
+        &videos,
+        "not_an_award",
+        "https://divine.video",
+        0,
+        6,
+    ));
+    assert!(matches!(bad, Err(AppError::Config(_))));
+}
+
+#[test]
+fn landing_page_omits_explore_more_button_and_script_when_all_unique_winners_are_shown() {
+    let html = render_page(&LandingPageView {
+        sections: vec![AwardHistorySection {
+            slug: "diviner_of_the_month",
+            title: "Diviner of the Month",
+            description: "Monthly winners.",
+            total_unique: 1,
+            entries: vec![AwardHistoryEntry {
+                period_key: "2026-11".into(),
+                winner_name: "rabble".into(),
+                winner_picture: None,
+                profile_url: "https://rabble.divine.video".into(),
+                win_count: 1,
+                top_videos: vec![],
+            }],
+        }],
+    });
+
+    assert!(!html.contains(r#"class="load-more-btn""#));
+    assert!(!html.contains("/app/views/landing.js"));
 }

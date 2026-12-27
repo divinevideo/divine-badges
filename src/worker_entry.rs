@@ -10,7 +10,9 @@ mod wasm_entry {
     };
     use crate::engagement::{EngagementCampaignClient, NoopCampaignClient, WasmCampaignClient};
     use crate::error::AppError;
-    use crate::landing_page::{build_view_with_videos, render_page_with_showcase_2026};
+    use crate::landing_page::{
+        build_award_winners_page, build_view_with_videos, render_page_with_showcase_2026,
+    };
     use crate::nip19::encode_npub;
     use crate::nostr::{CrateNostrSigner, NostrSigner};
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
@@ -36,6 +38,9 @@ mod wasm_entry {
             }
             (Method::Get, PublicRouteMatch::BadgeArtworkTop10_2026) => {
                 serve_showcase_2026_png(req, env, BADGE_TOP_10_2026_PNG)
+            }
+            (Method::Get, PublicRouteMatch::AwardWinnersApi) => {
+                serve_award_winners_api(req, env).await
             }
             (Method::Get, PublicRouteMatch::MePage) => serve_me(),
             (Method::Get, PublicRouteMatch::NewPage) => serve_html_page(NEW_PAGE),
@@ -114,6 +119,64 @@ mod wasm_entry {
         }
     }
 
+    async fn serve_award_winners_api(req: Request, env: Env) -> worker::Result<Response> {
+        let path = req.path();
+        let slug = path
+            .strip_prefix("/api/awards/")
+            .and_then(|rest| rest.strip_suffix("/winners"))
+            .unwrap_or_default();
+
+        let (offset, limit) = req
+            .url()
+            .ok()
+            .map(|url| {
+                let mut offset = 0usize;
+                let mut limit = 6usize;
+                for (key, value) in url.query_pairs() {
+                    if key == "offset" {
+                        if let Ok(parsed) = value.parse::<usize>() {
+                            offset = parsed;
+                        }
+                    } else if key == "limit" {
+                        if let Ok(parsed) = value.parse::<usize>() {
+                            limit = parsed;
+                        }
+                    }
+                }
+                (offset, limit)
+            })
+            .unwrap_or((0, 6));
+
+        let database = env.d1("DB")?;
+        let repository = D1AwardRepository::new(database);
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
+            .unwrap_or_else(|_| "https://api.divine.video".into());
+        let videos = WasmPeriodTopVideosClient::new(api_base_url);
+
+        match build_award_winners_page(&repository, &videos, slug, &creator_base_url, offset, limit)
+            .await
+        {
+            Ok(page) => {
+                let body = match serde_json::to_string(&page) {
+                    Ok(body) => body,
+                    Err(error) => return Response::error(error.to_string(), 500),
+                };
+                let mut response = Response::ok(body)?;
+                response
+                    .headers_mut()
+                    .set("content-type", "application/json")?;
+                response
+                    .headers_mut()
+                    .set("cache-control", "no-store, max-age=0")?;
+                Ok(response)
+            }
+            Err(AppError::Config(_)) => Response::error("Not Found", 404),
+            Err(_) => Response::error("Internal Server Error", 500),
+        }
+    }
+
     const AVATAR_PNG: &[u8] = include_bytes!("../assets/avatar.png");
     const BADGE_YEAR_2026_PNG: &[u8] =
         include_bytes!("../assets/badges/diviner-of-the-year-2026.png");
@@ -141,6 +204,7 @@ mod wasm_entry {
     const APP_VIEWS_BADGE_JS: &str = include_str!("../assets/app/views/badge.js");
     const APP_VIEWS_COMMON_JS: &str = include_str!("../assets/app/views/common.js");
     const APP_VIEWS_EDIT_BADGE_JS: &str = include_str!("../assets/app/views/edit_badge.js");
+    const APP_VIEWS_LANDING_JS: &str = include_str!("../assets/app/views/landing.js");
     const APP_VIEWS_MARKDOWN_JS: &str = include_str!("../assets/app/views/markdown.js");
     const APP_VIEWS_ME_JS: &str = include_str!("../assets/app/views/me.js");
     const APP_VIEWS_ME_EMPTY_STATE_JS: &str = include_str!("../assets/app/views/me_empty_state.js");
@@ -246,6 +310,7 @@ mod wasm_entry {
             PublicAppAsset::ViewsBadgeJs => APP_VIEWS_BADGE_JS,
             PublicAppAsset::ViewsCommonJs => APP_VIEWS_COMMON_JS,
             PublicAppAsset::ViewsEditBadgeJs => APP_VIEWS_EDIT_BADGE_JS,
+            PublicAppAsset::ViewsLandingJs => APP_VIEWS_LANDING_JS,
             PublicAppAsset::ViewsMarkdownJs => APP_VIEWS_MARKDOWN_JS,
             PublicAppAsset::ViewsMeJs => APP_VIEWS_ME_JS,
             PublicAppAsset::ViewsMeEmptyStateJs => APP_VIEWS_ME_EMPTY_STATE_JS,

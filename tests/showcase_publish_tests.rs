@@ -345,13 +345,14 @@ fn preview_snapshot() -> Showcase2026Snapshot {
 fn final_snapshot() -> Showcase2026Snapshot {
     let mut snapshot = embedded_showcase_2026().expect("embedded snapshot should be valid");
     snapshot.status = ShowcaseStatus::Final;
-    snapshot.as_of_utc = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+    // 2027-01-01 00:00 NZDT == 2026-12-31 11:00 UTC.
+    snapshot.as_of_utc = Utc.with_ymd_and_hms(2026, 12, 31, 11, 0, 0).unwrap();
     snapshot
 }
 
 fn fixed_clock() -> FixedClock {
     FixedClock {
-        now: Utc.with_ymd_and_hms(2027, 1, 1, 0, 5, 0).unwrap(),
+        now: Utc.with_ymd_and_hms(2026, 12, 31, 11, 5, 0).unwrap(),
     }
 }
 
@@ -388,7 +389,7 @@ fn live_publish_rejects_preview_snapshot_before_any_side_effects() {
 fn live_publish_rejects_final_snapshot_before_period_end_without_side_effects() {
     let snapshot = final_snapshot();
     let before_period_end_clock = FixedClock {
-        now: Utc.with_ymd_and_hms(2026, 12, 31, 23, 59, 59).unwrap(),
+        now: Utc.with_ymd_and_hms(2026, 12, 31, 10, 59, 59).unwrap(),
     };
     let repo = FakeShowcaseRepo::default();
     let publisher = FakePublisher::default();

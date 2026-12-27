@@ -1,8 +1,9 @@
 -- 2026 Year-End Showcase export query for production ClickHouse (`nostr` database).
 --
 -- Purpose:
---   Produces the Top 10 active Divine community creators for the full 2026 UTC year
---   (`2026-01-01 00:00:00` inclusive through `2027-01-01 00:00:00` exclusive), using the
+--   Produces the Top 10 active Divine community creators for 2026
+--   (`2026-01-01 00:00:00` UTC inclusive through `2026-12-31 11:00:00` UTC exclusive,
+--   i.e. midnight `2027-01-01 00:00:00` NZDT / UTC+13), using the
 --   same positive-engagement philosophy as Divine's recurring Diviner awards:
 --     - Positive reactions (exact 12 allowlisted symbols after stripping VS15/VS16),
 --       comments (kind 1111), and reposts (kinds 6, 16) targeting video coordinates
@@ -10,7 +11,7 @@
 --       `nostr.diviner_daily_engagement` only starts on 2026-08-02).
 --     - Views, unique viewers, and loops from `nostr.creator_daily_stats`.
 --     - Activity gate: at least one public, non-archived (`platform != 'vine'`) video
---       published in the final 30 days of 2026 (`>= 2026-12-02 00:00:00` UTC).
+--       published in the final 30 days (`>= 2026-12-01 11:00:00` UTC).
 --     - Excludes all 10 pubkeys in `src/eligibility.rs::DIVINER_AWARD_EXCLUDED_PUBKEYS`
 --       plus Divine HQ (`c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e`).
 --     - Joins 2026 Daily/Weekly/Monthly kind-8 win counts from the official
@@ -18,12 +19,12 @@
 --       each creator's 2026 video count, and their top 2026 public video (scoped strictly
 --       to the Top 10 so the query finishes well under ClickHouse's 60s timeout).
 --
--- Jan 1, 2027 UTC finalization runbook:
---   1. After `2027-01-01T00:00:00Z`, run this read-only query against production ClickHouse
+-- Jan 1, 2027 NZDT (2026-12-31T11:00:00Z) finalization runbook:
+--   1. After `2026-12-31T11:00:00Z` (midnight Jan 1, 2027 NZDT / UTC+13), run this read-only query against production ClickHouse
 --      (via `clickhouse-client --format JSONEachRow` or Divine Brain `clickhouse_query`).
 --   2. Update `data/showcase_2026.json` with the returned 10 rows, setting:
 --        - `"status": "final"`
---        - `"as_of_utc": "2027-01-01T00:00:00Z"`
+--        - `"as_of_utc": "2026-12-31T11:00:00Z"`
 --        - `"top_videos"`: map each `(event_id, title, thumbnail)` tuple in `top_3_videos` to
 --          `{ "event_id": ..., "title": ..., "thumbnail": ... }` (empty array if none)
 --        - `"top_video"`: first element of `"top_videos"` (or `null` if empty).
@@ -38,8 +39,8 @@
 
 WITH
     toDateTime('2026-01-01 00:00:00', 'UTC') AS period_start,
-    toDateTime('2027-01-01 00:00:00', 'UTC') AS period_end,
-    toDateTime('2026-12-02 00:00:00', 'UTC') AS active_since,
+    toDateTime('2026-12-31 11:00:00', 'UTC') AS period_end,
+    toDateTime('2026-12-01 11:00:00', 'UTC') AS active_since,
     [
         -- DIVINER_AWARD_EXCLUDED_PUBKEYS (src/eligibility.rs)
         'd95aa8fc0eff8e488952495b8064991d27fb96ed8652f12cdedc5a4e8b5ae540',

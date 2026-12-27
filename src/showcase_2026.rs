@@ -97,7 +97,7 @@ impl Showcase2026Snapshot {
     }
 
     /// Public visibility opens only once the snapshot is marked `final` and the
-    /// clock has reached `period_end_utc` (2027-01-01T00:00:00Z).
+    /// clock has reached `period_end_utc` (2027-01-01 00:00 NZDT = 2026-12-31T11:00:00Z).
     pub fn is_public_at(&self, now: DateTime<Utc>) -> bool {
         self.status == ShowcaseStatus::Final && now >= self.period_end_utc
     }

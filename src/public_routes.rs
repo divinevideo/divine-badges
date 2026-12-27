@@ -14,6 +14,7 @@ pub enum PublicAppAsset {
     ViewsCommonJs,
     ViewsBadgeJs,
     ViewsEditBadgeJs,
+    ViewsLandingJs,
     ViewsMarkdownJs,
     ViewsMeJs,
     ViewsMeEmptyStateJs,
@@ -39,6 +40,7 @@ pub enum PublicRouteMatch {
     Showcase2026,
     BadgeArtworkYear2026,
     BadgeArtworkTop10_2026,
+    AwardWinnersApi,
     AppAsset(PublicAppAsset),
     NotFound,
 }
@@ -65,6 +67,9 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
         "/2026" => PublicRouteMatch::Showcase2026,
         "/badges/diviner-of-the-year-2026.png" => PublicRouteMatch::BadgeArtworkYear2026,
         "/badges/top-10-diviner-2026.png" => PublicRouteMatch::BadgeArtworkTop10_2026,
+        "/api/awards/diviner_of_the_day/winners"
+        | "/api/awards/diviner_of_the_week/winners"
+        | "/api/awards/diviner_of_the_month/winners" => PublicRouteMatch::AwardWinnersApi,
         "/app/boot.js" => PublicRouteMatch::AppAsset(PublicAppAsset::BootJs),
         "/app/auth/profile.js" => PublicRouteMatch::AppAsset(PublicAppAsset::AuthProfileJs),
         "/app/auth/return_to.js" => PublicRouteMatch::AppAsset(PublicAppAsset::AuthReturnToJs),
@@ -81,6 +86,7 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
         "/app/views/badge.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsBadgeJs),
         "/app/views/common.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsCommonJs),
         "/app/views/edit_badge.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsEditBadgeJs),
+        "/app/views/landing.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsLandingJs),
         "/app/views/markdown.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsMarkdownJs),
         "/app/views/me.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsMeJs),
         "/app/views/me_empty_state.js" => {

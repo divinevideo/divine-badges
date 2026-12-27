@@ -82,7 +82,8 @@ fn preview_status_shows_preview_banner_and_final_hides_it() {
     let preview_html =
         render_showcase_2026_page(&snapshot, Some(TEST_ISSUER_PUBKEY), TEST_CREATOR_BASE_URL);
     assert!(preview_html.contains("Preview"));
-    assert!(preview_html.contains("2027-01-01"));
+    assert!(preview_html.contains("2027-01-01 00:00 NZDT"));
+    assert!(preview_html.contains("2026-12-31 11:00 UTC"));
 
     snapshot.status = ShowcaseStatus::Final;
     let final_html =
@@ -94,6 +95,10 @@ fn preview_status_shows_preview_banner_and_final_hides_it() {
     assert!(
         !final_html.contains("2027-01-01"),
         "final showcase page must not show the preview lock date banner"
+    );
+    assert!(
+        !final_html.contains("NZDT"),
+        "final showcase page must not show the preview timezone notice"
     );
 }
 

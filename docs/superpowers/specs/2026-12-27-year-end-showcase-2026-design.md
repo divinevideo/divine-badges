@@ -18,7 +18,7 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 
 - **Non-goal:** Automated recurring annual cron scheduling or Funnelcake `/api/awards/diviner-candidates` year-range support (deferred to a clean January follow-up for 2027).
 - **Non-goal:** Modifying `divine-engagement` or `divine-mobile` to ship this showcase; push campaigns use `divine-engagement`'s existing `POST /api/internal/campaigns` contract as-is.
-- **Anti-goal:** Accidentally publishing preview winners before `2027-01-01T00:00:00Z`, double-awarding badges or double-posting Discord/push on retry, or awarding Divine staff / Divine HQ / inactive archived Vine accounts.
+- **Anti-goal:** Accidentally publishing preview winners before `2026-12-31T11:00:00Z` (midnight `2027-01-01 00:00 NZDT`), double-awarding badges or double-posting Discord/push on retry, or awarding Divine staff / Divine HQ / inactive archived Vine accounts.
 
 ## Approaches Considered
 
@@ -30,13 +30,13 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 
 ### 1. Frozen 2026 Snapshot & Reproducible Query
 
-- **`scripts/export-showcase-2026.sql`**: Read-only ClickHouse query computing full-year 2026 (`2026-01-01T00:00:00Z` to `2027-01-01T00:00:00Z`) positive-engagement percentile scores across raw `nostr.relay_events_by_kind_time` (kinds 6, 7, 16, 1111 using the exact 12 positive reaction symbols) and `nostr.creator_daily_stats`, requiring at least one eligible non-archived video published in the final 30 days (`2026-12-02T00:00:00Z` to `2027-01-01T00:00:00Z`), excluding all 10 pubkeys in `DIVINER_AWARD_EXCLUDED_PUBKEYS` plus Divine HQ (`c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e`). Also joins 2026 Daily/Weekly/Monthly kind-8 win counts and each creator's top 2026 public video event ID.
+- **`scripts/export-showcase-2026.sql`**: Read-only ClickHouse query computing 2026 (`2026-01-01T00:00:00Z` to `2026-12-31T11:00:00Z`, i.e. midnight `2027-01-01 00:00 NZDT`) positive-engagement percentile scores across raw `nostr.relay_events_by_kind_time` (kinds 6, 7, 16, 1111 using the exact 12 positive reaction symbols) and `nostr.creator_daily_stats`, requiring at least one eligible non-archived video published in the final 30 days (`period_end - 30 days` to `period_end`), excluding all 10 pubkeys in `DIVINER_AWARD_EXCLUDED_PUBKEYS` plus Divine HQ (`c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e`). Also joins 2026 Daily/Weekly/Monthly kind-8 win counts and each creator's top 3 2026 public videos with thumbnails.
 - **`data/showcase_2026.json`**: Embedded via `include_str!` into `src/showcase_2026.rs`. Fields:
   - `year`: `2026`
   - `status`: `"preview"` or `"final"`
-  - `as_of_utc`: RFC3339 UTC timestamp of the export boundary (e.g. `"2026-12-27T00:00:00Z"` for preview, `"2027-01-01T00:00:00Z"` for final)
+  - `as_of_utc`: RFC3339 UTC timestamp of the export boundary (e.g. `"2026-12-27T00:00:00Z"` for preview, `"2026-12-31T11:00:00Z"` for final)
   - `period_start_utc`: `"2026-01-01T00:00:00Z"`
-  - `period_end_utc`: `"2027-01-01T00:00:00Z"`
+  - `period_end_utc`: `"2026-12-31T11:00:00Z"` (midnight `2027-01-01 00:00 NZDT`, UTC+13)
   - `entries`: exactly 10 `ShowcaseCreator` objects ranked `1..=10`, each with `rank`, `pubkey`, `display_name`, `name`, `nip05`, `picture`, `score`, `positive_reactors`, `distinct_reposters`, `distinct_commenters`, `distinct_positive_engagers`, `unique_viewers`, `views`, `loops`, `videos_2026`, `daily_wins`, `weekly_wins`, `monthly_wins`, and optional `top_video` (`{ event_id, title }`).
 - **Validation**: `parse_and_validate_showcase_snapshot` enforces `year == 2026`, exact 10 entries ranked `1..=10`, valid 64-char hex secp256k1 pubkeys, unique pubkeys, no excluded personnel or Divine HQ pubkeys, finite non-negative `score` (`0.0..=100.0`) and `loops`, valid RFC3339 timestamps, `https://` URLs for `picture` when non-empty, and valid 64-char hex `top_video.event_id` when present.
 
@@ -51,7 +51,7 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 
 ### 3. `/2026` Celebration Page & Landing Page Callout
 
-- **`GET /2026` & badge PNGs visibility gate**: Public access to `/2026`, `/badges/diviner-of-the-year-2026.png`, `/badges/top-10-diviner-2026.png`, and the `/2026` callout on `GET /` opens only once `snapshot.status == Final && now >= 2027-01-01T00:00:00Z`. Before that boundary, unauthenticated requests return `404 Not Found` (`cache-control: no-store, max-age=0`) and `GET /` hides the `/2026` callout. Operators can still preview `/2026` and the badge PNGs privately with `Authorization: Bearer <ADMIN_TOKEN>` (`cache-control: private, no-store, max-age=0`, `vary: authorization`).
+- **`GET /2026` & badge PNGs visibility gate**: Public access to `/2026`, `/badges/diviner-of-the-year-2026.png`, `/badges/top-10-diviner-2026.png`, and the `/2026` callout on `GET /` opens only once `snapshot.status == Final && now >= 2026-12-31T11:00:00Z` (midnight `2027-01-01 00:00 NZDT`). Before that boundary, unauthenticated requests return `404 Not Found` (`cache-control: no-store, max-age=0`) and `GET /` hides the `/2026` callout. Operators can still preview `/2026` and the badge PNGs privately with `Authorization: Bearer <ADMIN_TOKEN>` (`cache-control: private, no-store, max-age=0`, `vary: authorization`).
 - **`GET /2026`** (`src/showcase_page.rs`, routed via `PublicRouteMatch::Showcase2026`):
   - Uses the existing Divine visual language (`Bricolage Grotesque` + `Inter`, `#07241B` / `#27C58B` / `#FFF140` / `#FF7FAF`).
   - When `status == Preview` (in admin preview), shows a clear banner noting preview data through `as_of_utc` and that final results lock on January 1, 2027 UTC.
@@ -85,7 +85,7 @@ With four days left in 2026, Divine does not yet have an automated yearly award:
 
 1. Before merging this PR: apply `migrations/0009_showcase_publications.sql` to remote D1 (`npm run d1:migrate:remote && node scripts/check-remote-migrations.mjs`).
 2. Merge PR with `"status": "preview"` snapshot so `/2026` and artwork are live and dry-run verified (`POST /admin/publish-showcase-2026?dry_run=1`).
-3. After `2027-01-01T00:00:00Z`: run `scripts/export-showcase-2026.sql` against production ClickHouse, update `data/showcase_2026.json` with final 2026 numbers and `"status": "final"`, merge & verify deploy.
+3. After `2026-12-31T11:00:00Z` (midnight `2027-01-01 00:00 NZDT`): run `scripts/export-showcase-2026.sql` against production ClickHouse, update `data/showcase_2026.json` with final 2026 numbers and `"status": "final"`, `"as_of_utc": "2026-12-31T11:00:00Z"`, merge & verify deploy.
 4. Run `POST /admin/publish-showcase-2026?dry_run=1` to inspect final payloads, then `POST /admin/publish-showcase-2026` to issue both NIP-58 badges, post to Discord, and schedule both push campaigns.
 5. Optional (out-of-repo): pin a curated "Best of 2026" list from the Top 10 creators in the Featured tab for the first week of January.
 
