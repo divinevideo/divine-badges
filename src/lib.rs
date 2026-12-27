@@ -7,6 +7,7 @@ pub mod divine_api;
 pub mod eligibility;
 pub mod engagement;
 pub mod error;
+pub mod historical_awards;
 pub mod landing_page;
 pub mod models;
 pub mod nip19;

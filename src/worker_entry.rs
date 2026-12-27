@@ -10,6 +10,7 @@ mod wasm_entry {
     };
     use crate::engagement::{EngagementCampaignClient, NoopCampaignClient, WasmCampaignClient};
     use crate::error::AppError;
+    use crate::historical_awards::HistoricalAwardRepository;
     use crate::landing_page::{
         build_award_winners_page, build_view_with_videos_and_series, render_page_with_showcase_2026,
     };
@@ -102,7 +103,7 @@ mod wasm_entry {
 
     async fn serve_landing_page(env: Env) -> worker::Result<Response> {
         let database = env.d1("DB")?;
-        let repository = D1AwardRepository::new(database);
+        let repository = HistoricalAwardRepository::new(D1AwardRepository::new(database));
         let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
             .unwrap_or_else(|_| "https://divine.video".into());
         let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
@@ -157,7 +158,7 @@ mod wasm_entry {
             .unwrap_or((0, 6));
 
         let database = env.d1("DB")?;
-        let repository = D1AwardRepository::new(database);
+        let repository = HistoricalAwardRepository::new(D1AwardRepository::new(database));
         let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
             .unwrap_or_else(|_| "https://divine.video".into());
         let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
