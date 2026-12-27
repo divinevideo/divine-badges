@@ -25,8 +25,8 @@
 --   2. Update `data/showcase_2026.json` with the returned 10 rows, setting:
 --        - `"status": "final"`
 --        - `"as_of_utc": "2026-12-31T11:00:00Z"`
---        - `"top_videos"`: map each `(event_id, title, thumbnail)` tuple in `top_3_videos` to
---          `{ "event_id": ..., "title": ..., "thumbnail": ... }` (empty array if none)
+--        - `"top_videos"`: map each `(event_id, title, thumbnail, media_url)` tuple in `top_3_videos` to
+--          `{ "event_id": ..., "title": ..., "thumbnail": ..., "media_url": ... }` (empty array if none)
 --        - `"top_video"`: first element of `"top_videos"` (or `null` if empty).
 --   3. Verify with `cargo test --test showcase_2026_tests` and `npm run check && npm run check:wasm`.
 --
@@ -204,6 +204,7 @@ WITH
             lower(toString(v.id)) AS event_id,
             coalesce(nullIf(v.title, ''), arrayFirst(t -> length(t) >= 2 AND t[1] = 'title', v.tags)[2], '') AS title,
             coalesce(v.thumbnail, '') AS thumbnail,
+            coalesce(v.video_url, '') AS media_url,
             row_number() OVER (
                 PARTITION BY v.pubkey
                 ORDER BY v.engagement_score DESC, v.views DESC, v.created_at DESC, lower(toString(v.id)) DESC
@@ -250,8 +251,8 @@ WITH
         SELECT
             pubkey,
             arrayMap(
-                x -> tuple(x.2, x.3, x.4),
-                arraySort(groupArray((video_rank, event_id, title, thumbnail)))
+                x -> tuple(x.2, x.3, x.4, x.5),
+                arraySort(groupArray((video_rank, event_id, title, thumbnail, media_url)))
             ) AS top_3_videos
         FROM top_videos_ranked
         WHERE video_rank <= 3

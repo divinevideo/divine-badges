@@ -29,6 +29,8 @@ pub struct AwardVideoThumb {
     pub title: String,
     pub thumbnail: String,
     pub video_url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -353,6 +355,7 @@ fn build_entry(
             title: video.title,
             thumbnail: video.thumbnail,
             video_url: format!("{trimmed_base}/video/{}", video.event_id),
+            media_url: video.media_url,
         })
         .collect();
     Some(AwardHistoryEntry {
@@ -392,7 +395,16 @@ pub fn render_page_with_showcase_2026(view: &LandingPageView, show_showcase_2026
         .sections
         .iter()
         .any(|section| section.total_unique > section.entries.len() && !section.slug.is_empty());
-    let script_tag = if has_more {
+    let has_playable_videos = view.sections.iter().any(|section| {
+        section.entries.iter().any(|entry| {
+            entry.top_videos.iter().any(|video| {
+                is_safe_https_url(&video.thumbnail)
+                    && is_safe_http_or_https_url(&video.video_url)
+                    && video.media_url.as_deref().is_some_and(is_safe_https_url)
+            })
+        })
+    });
+    let script_tag = if has_more || has_playable_videos {
         r#"<script type="module" src="/app/views/landing.js"></script>"#
     } else {
         ""
@@ -490,7 +502,7 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
     };
 
     let rank_class = if rank == 0 { " winner--first" } else { "" };
-    let thumbs = render_entry_thumbs(&entry.top_videos, &entry.period_key);
+    let thumbs = render_entry_thumbs(entry);
     let thumbs_class = if thumbs.is_empty() {
         ""
     } else {
@@ -520,8 +532,9 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
     )
 }
 
-fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
-    let cards: Vec<String> = videos
+fn render_entry_thumbs(entry: &AwardHistoryEntry) -> String {
+    let cards: Vec<String> = entry
+        .top_videos
         .iter()
         .take(PERIOD_TOP_VIDEOS_LIMIT)
         .filter(|video| {
@@ -530,7 +543,7 @@ fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
         .map(|video| {
             let trimmed_title = video.title.trim();
             let label = if trimmed_title.is_empty() {
-                format!("Watch top video from {period_key}")
+                format!("Watch top video from {}", entry.period_key)
             } else {
                 trimmed_title.to_string()
             };
@@ -542,10 +555,23 @@ fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
                     escape_html(trimmed_title)
                 )
             };
+            let media_attrs = match video.media_url.as_deref() {
+                Some(media_url) if is_safe_https_url(media_url) => format!(
+                    r#" data-media-url="{media}" data-thumb-url="{thumb}" data-video-title="{title}" data-creator-name="{creator}" data-creator-url="{creator_url}" data-period-key="{period}""#,
+                    media = escape_html(media_url),
+                    thumb = escape_html(&video.thumbnail),
+                    title = escape_html(trimmed_title),
+                    creator = escape_html(&entry.winner_name),
+                    creator_url = escape_html(&entry.profile_url),
+                    period = escape_html(&entry.period_key),
+                ),
+                _ => String::new(),
+            };
             format!(
-                r#"<a class="thumb-card" href="{href}" title="{label}" aria-label="{label}"><img src="{src}" alt="" loading="lazy"><span class="thumb-play" aria-hidden="true">▶</span>{caption}</a>"#,
+                r#"<a class="thumb-card" href="{href}" title="{label}" aria-label="{label}"{media_attrs}><img src="{src}" alt="" loading="lazy"><span class="thumb-play" aria-hidden="true">▶</span>{caption}</a>"#,
                 href = escape_html(&video.video_url),
                 label = escape_html(&label),
+                media_attrs = media_attrs,
                 src = escape_html(&video.thumbnail),
                 caption = caption,
             )
@@ -558,7 +584,7 @@ fn render_entry_thumbs(videos: &[AwardVideoThumb], period_key: &str) -> String {
 
     format!(
         r#"<div class="winner-thumbs" aria-label="Top videos from {period}">{cards}</div>"#,
-        period = escape_html(period_key),
+        period = escape_html(&entry.period_key),
         cards = cards.join(""),
     )
 }
@@ -720,6 +746,27 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .foot a{color:var(--off);border-bottom:1.5px solid rgba(249,247,246,.35);padding-bottom:1px;transition:color .15s,border-color .15s}
 .foot a:hover{color:var(--green);border-bottom-color:var(--green)}
 .foot nav{display:flex;gap:22px;flex-wrap:wrap}
+body.modal-open{overflow:hidden}
+.video-modal{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:clamp(12px,3vw,28px);background:rgba(4,20,15,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.video-modal-dialog{width:min(520px,100%);max-height:94vh;display:flex;flex-direction:column;gap:12px;background:var(--dark);color:var(--off);border:2px solid var(--mint);border-radius:24px;padding:16px;box-shadow:8px 8px 0 var(--green)}
+.video-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.video-modal-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.video-modal-creator{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:1.1rem;color:var(--off);overflow-wrap:anywhere}
+.video-modal-creator:hover{text-decoration:underline;text-decoration-color:var(--pink);text-underline-offset:3px}
+.video-modal-period{font-size:.78rem;font-weight:600;padding:3px 10px;border-radius:999px;background:rgba(208,251,203,.14);color:var(--mint);font-variant-numeric:tabular-nums}
+.video-modal-count{font-size:.78rem;font-weight:600;color:var(--yellow);font-variant-numeric:tabular-nums}
+.video-modal-close{appearance:none;cursor:pointer;width:36px;height:36px;flex-shrink:0;border-radius:50%;border:2px solid var(--mint);background:transparent;color:var(--off);font-size:1.25rem;line-height:1;display:grid;place-items:center;transition:background .15s,color .15s}
+.video-modal-close:hover{background:var(--mint);color:var(--dark)}
+.video-modal-stage{position:relative;display:grid;place-items:center;background:#020d0a;border-radius:16px;overflow:hidden;border:2px solid rgba(208,251,203,.25)}
+.video-modal-player{width:100%;max-height:min(68vh,620px);display:block;background:#020d0a;object-fit:contain}
+.video-modal-nav{appearance:none;cursor:pointer;position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:2px solid var(--off);background:rgba(7,36,27,.82);color:var(--yellow);font-size:1.45rem;line-height:1;display:grid;place-items:center;transition:background .15s,color .15s,transform .15s}
+.video-modal-nav:hover{background:var(--yellow);color:var(--dark);border-color:var(--dark)}
+.video-modal-nav--prev{left:10px}
+.video-modal-nav--next{right:10px}
+.video-modal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.video-modal-title{font-size:.95rem;font-weight:600;color:var(--off);min-width:0;flex:1 1 200px}
+.video-modal-open{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--green);transition:transform .15s}
+.video-modal-open:hover{transform:translate(-1px,-1px)}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .topbar,.hero,.award,.howto,.foot{animation:rise .7s cubic-bezier(.22,.7,.25,1) both}
 .hero{animation-delay:.05s}

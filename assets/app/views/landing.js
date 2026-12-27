@@ -128,6 +128,16 @@ export function buildWinnerElement(doc, entry) {
       card.setAttribute("href", video.video_url);
       card.setAttribute("title", label);
       card.setAttribute("aria-label", label);
+      if (isSafeHttpsUrl(video.media_url)) {
+        card.setAttribute("data-media-url", video.media_url);
+        card.setAttribute("data-thumb-url", video.thumbnail);
+        card.setAttribute("data-video-title", trimmedTitle);
+        card.setAttribute("data-creator-name", String(entry.winner_name || ""));
+        if (isSafeHttpUrl(entry.profile_url)) {
+          card.setAttribute("data-creator-url", entry.profile_url);
+        }
+        card.setAttribute("data-period-key", String(entry.period_key || ""));
+      }
 
       const img = doc.createElement("img");
       img.setAttribute("src", video.thumbnail);
@@ -158,6 +168,305 @@ export function buildWinnerElement(doc, entry) {
   }
 
   return li;
+}
+
+export function extractVideoItem(card) {
+  if (!card || !card.getAttribute) {
+    return null;
+  }
+  const mediaUrl = card.getAttribute("data-media-url") || "";
+  if (!isSafeHttpsUrl(mediaUrl)) {
+    return null;
+  }
+  const thumbUrl = card.getAttribute("data-thumb-url") || "";
+  const watchUrl = card.getAttribute("href") || "";
+  const creatorUrl = card.getAttribute("data-creator-url") || "";
+  return {
+    mediaUrl,
+    thumbUrl: isSafeHttpsUrl(thumbUrl) ? thumbUrl : "",
+    watchUrl: isSafeHttpUrl(watchUrl) ? watchUrl : "",
+    title: card.getAttribute("data-video-title") || "",
+    creatorName: card.getAttribute("data-creator-name") || "",
+    creatorUrl: isSafeHttpUrl(creatorUrl) ? creatorUrl : "",
+    periodKey: card.getAttribute("data-period-key") || "",
+  };
+}
+
+export function collectPlaylistForCard(card, doc) {
+  const scope =
+    (card.closest &&
+      card.closest(".award, .spotlight, .roster-section")) ||
+    doc;
+  const selector = "a.thumb-card[data-media-url], a.reel-card[data-media-url]";
+  const nodes = scope.querySelectorAll ? Array.from(scope.querySelectorAll(selector)) : [card];
+  const items = [];
+  let startIndex = 0;
+  for (const node of nodes) {
+    const item = extractVideoItem(node);
+    if (!item) {
+      continue;
+    }
+    if (node === card) {
+      startIndex = items.length;
+    }
+    items.push(item);
+  }
+  if (items.length === 0) {
+    const fallback = extractVideoItem(card);
+    if (fallback) {
+      items.push(fallback);
+    }
+  }
+  return { items, startIndex };
+}
+
+export function openVideoModal(doc, playlist, startIndex = 0, triggerEl = null) {
+  if (!Array.isArray(playlist) || playlist.length === 0) {
+    return null;
+  }
+  const existing = doc.querySelector && doc.querySelector(".video-modal");
+  if (existing && existing._closeModal) {
+    existing._closeModal();
+  }
+
+  let currentIndex =
+    ((startIndex % playlist.length) + playlist.length) % playlist.length;
+
+  const overlay = doc.createElement("div");
+  overlay.className = "video-modal";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", "Video player");
+
+  const dialog = doc.createElement("div");
+  dialog.className = "video-modal-dialog";
+
+  const head = doc.createElement("div");
+  head.className = "video-modal-head";
+
+  const meta = doc.createElement("div");
+  meta.className = "video-modal-meta";
+
+  const creatorLink = doc.createElement("a");
+  creatorLink.className = "video-modal-creator";
+  creatorLink.setAttribute("target", "_blank");
+  creatorLink.setAttribute("rel", "noopener noreferrer");
+  meta.appendChild(creatorLink);
+
+  const periodPill = doc.createElement("span");
+  periodPill.className = "video-modal-period";
+  meta.appendChild(periodPill);
+
+  const countLabel = doc.createElement("span");
+  countLabel.className = "video-modal-count";
+  meta.appendChild(countLabel);
+
+  head.appendChild(meta);
+
+  const closeBtn = doc.createElement("button");
+  closeBtn.className = "video-modal-close";
+  closeBtn.setAttribute("type", "button");
+  closeBtn.setAttribute("aria-label", "Close video player");
+  closeBtn.textContent = "×";
+  head.appendChild(closeBtn);
+  dialog.appendChild(head);
+
+  const stage = doc.createElement("div");
+  stage.className = "video-modal-stage";
+
+  const video = doc.createElement("video");
+  video.className = "video-modal-player";
+  video.setAttribute("controls", "");
+  video.setAttribute("autoplay", "");
+  video.setAttribute("loop", "");
+  video.setAttribute("playsinline", "");
+  video.controls = true;
+  video.autoplay = true;
+  video.loop = true;
+  video.playsInline = true;
+  stage.appendChild(video);
+
+  let prevBtn = null;
+  let nextBtn = null;
+  if (playlist.length > 1) {
+    prevBtn = doc.createElement("button");
+    prevBtn.className = "video-modal-nav video-modal-nav--prev";
+    prevBtn.setAttribute("type", "button");
+    prevBtn.setAttribute("aria-label", "Previous video");
+    prevBtn.textContent = "‹";
+    stage.appendChild(prevBtn);
+
+    nextBtn = doc.createElement("button");
+    nextBtn.className = "video-modal-nav video-modal-nav--next";
+    nextBtn.setAttribute("type", "button");
+    nextBtn.setAttribute("aria-label", "Next video");
+    nextBtn.textContent = "›";
+    stage.appendChild(nextBtn);
+  }
+  dialog.appendChild(stage);
+
+  const foot = doc.createElement("div");
+  foot.className = "video-modal-foot";
+
+  const titleEl = doc.createElement("p");
+  titleEl.className = "video-modal-title";
+  foot.appendChild(titleEl);
+
+  const openLink = doc.createElement("a");
+  openLink.className = "video-modal-open";
+  openLink.setAttribute("target", "_blank");
+  openLink.setAttribute("rel", "noopener noreferrer");
+  openLink.textContent = "Open on divine.video ↗";
+  foot.appendChild(openLink);
+
+  dialog.appendChild(foot);
+  overlay.appendChild(dialog);
+
+  const renderCurrent = () => {
+    const item = playlist[currentIndex];
+    creatorLink.textContent = item.creatorName || "Divine creator";
+    if (item.creatorUrl) {
+      creatorLink.setAttribute("href", item.creatorUrl);
+    } else if (creatorLink.removeAttribute) {
+      creatorLink.removeAttribute("href");
+    }
+
+    periodPill.textContent = item.periodKey || "";
+    periodPill.style && (periodPill.style.display = item.periodKey ? "" : "none");
+
+    countLabel.textContent =
+      playlist.length > 1 ? `${currentIndex + 1} / ${playlist.length}` : "";
+
+    titleEl.textContent = item.title || "Watch loop";
+    if (item.watchUrl) {
+      openLink.setAttribute("href", item.watchUrl);
+      openLink.style && (openLink.style.display = "");
+    } else {
+      openLink.style && (openLink.style.display = "none");
+    }
+
+    if (item.thumbUrl) {
+      video.setAttribute("poster", item.thumbUrl);
+    } else if (video.removeAttribute) {
+      video.removeAttribute("poster");
+    }
+    video.setAttribute("src", item.mediaUrl);
+    video.src = item.mediaUrl;
+    if (typeof video.play === "function") {
+      const result = video.play();
+      if (result && typeof result.catch === "function") {
+        result.catch(() => {});
+      }
+    }
+  };
+
+  const step = (delta) => {
+    currentIndex =
+      (currentIndex + delta + playlist.length) % playlist.length;
+    renderCurrent();
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "ArrowLeft" && playlist.length > 1) {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "ArrowRight" && playlist.length > 1) {
+      event.preventDefault();
+      step(1);
+    }
+  };
+
+  const close = () => {
+    if (typeof video.pause === "function") {
+      video.pause();
+    }
+    if (video.removeAttribute) {
+      video.removeAttribute("src");
+    }
+    if (typeof video.load === "function") {
+      video.load();
+    }
+    if (doc.removeEventListener) {
+      doc.removeEventListener("keydown", onKeyDown);
+    }
+    if (doc.body && doc.body.classList) {
+      doc.body.classList.remove("modal-open");
+    }
+    if (overlay.remove) {
+      overlay.remove();
+    }
+    if (triggerEl && typeof triggerEl.focus === "function") {
+      triggerEl.focus();
+    }
+  };
+
+  overlay._closeModal = close;
+
+  if (closeBtn.addEventListener) {
+    closeBtn.addEventListener("click", close);
+  }
+  if (prevBtn && prevBtn.addEventListener) {
+    prevBtn.addEventListener("click", () => step(-1));
+  }
+  if (nextBtn && nextBtn.addEventListener) {
+    nextBtn.addEventListener("click", () => step(1));
+  }
+  if (overlay.addEventListener) {
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) {
+        close();
+      }
+    });
+  }
+  if (doc.addEventListener) {
+    doc.addEventListener("keydown", onKeyDown);
+  }
+
+  if (doc.body && doc.body.appendChild) {
+    doc.body.appendChild(overlay);
+    if (doc.body.classList) {
+      doc.body.classList.add("modal-open");
+    }
+  }
+
+  renderCurrent();
+  if (typeof closeBtn.focus === "function") {
+    closeBtn.focus();
+  }
+
+  return { overlay, close, step, getCurrentIndex: () => currentIndex };
+}
+
+export function wireVideoLightbox(doc) {
+  doc.addEventListener("click", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = event.target;
+    const card =
+      target && target.closest
+        ? target.closest("a.thumb-card[data-media-url], a.reel-card[data-media-url]")
+        : null;
+    if (!card) {
+      return;
+    }
+    const { items, startIndex } = collectPlaylistForCard(card, doc);
+    if (items.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    openVideoModal(doc, items, startIndex, card);
+  });
 }
 
 export async function loadMoreForButton(button, doc, fetchImpl, pageSize = 6) {
@@ -223,4 +532,5 @@ export function wireExploreMore(doc, fetchImpl = globalThis.fetch) {
 
 if (typeof document !== "undefined") {
   wireExploreMore(document);
+  wireVideoLightbox(document);
 }

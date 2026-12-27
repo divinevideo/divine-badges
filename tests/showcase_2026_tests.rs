@@ -133,6 +133,7 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
         event_id: "not-hex".into(),
         title: "Clip".into(),
         thumbnail: String::new(),
+        media_url: String::new(),
     });
     assert!(parse_and_validate_showcase_snapshot(&bad_video_id.to_string()).is_err());
 
@@ -140,6 +141,11 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
     bad_thumb["entries"][0]["top_videos"][0]["thumbnail"] =
         serde_json::json!("javascript:alert(1)");
     assert!(parse_and_validate_showcase_snapshot(&bad_thumb.to_string()).is_err());
+
+    let mut bad_media_url = valid_snapshot_json();
+    bad_media_url["entries"][0]["top_videos"][0]["media_url"] =
+        serde_json::json!("javascript:alert(1)");
+    assert!(parse_and_validate_showcase_snapshot(&bad_media_url.to_string()).is_err());
 
     let mut dup_video = valid_snapshot_json();
     let first_video = dup_video["entries"][0]["top_videos"][0].clone();

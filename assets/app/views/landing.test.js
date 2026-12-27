@@ -3,33 +3,76 @@ import assert from "node:assert/strict";
 
 import {
   buildWinnerElement,
+  extractVideoItem,
   formatPeriodLabel,
   initials,
   isSafeHttpUrl,
   isSafeHttpsUrl,
   loadMoreForButton,
+  openVideoModal,
 } from "./landing.js";
 
 function createFakeElement(tag) {
   const attrs = new Map();
   const children = [];
+  const listeners = new Map();
   return {
     tag,
     className: "",
     textContent: "",
     dataset: {},
+    style: {},
     disabled: false,
     removed: false,
+    paused: false,
+    loaded: false,
+    played: false,
+    focused: false,
     children,
+    classList: {
+      classes: new Set(),
+      add(c) {
+        this.classes.add(c);
+      },
+      remove(c) {
+        this.classes.delete(c);
+      },
+      contains(c) {
+        return this.classes.has(c);
+      },
+    },
     setAttribute(name, value) {
       attrs.set(name, String(value));
     },
     getAttribute(name) {
       return attrs.get(name) ?? null;
     },
+    removeAttribute(name) {
+      attrs.delete(name);
+    },
     appendChild(child) {
       children.push(child);
       return child;
+    },
+    addEventListener(type, handler) {
+      listeners.set(type, handler);
+    },
+    dispatch(type, event = {}) {
+      const handler = listeners.get(type);
+      if (handler) handler(event);
+    },
+    pause() {
+      this.paused = true;
+    },
+    play() {
+      this.played = true;
+      return Promise.resolve();
+    },
+    load() {
+      this.loaded = true;
+    },
+    focus() {
+      this.focused = true;
     },
     remove() {
       this.removed = true;
@@ -38,13 +81,28 @@ function createFakeElement(tag) {
 }
 
 function createFakeDocument(listBySlug = {}) {
+  const docListeners = new Map();
+  const body = createFakeElement("body");
   return {
+    body,
     createElement(tag) {
       return createFakeElement(tag);
     },
     querySelector(selector) {
       const match = /^ol\.winners\[data-award-slug="([^"]+)"\]$/.exec(selector);
       return match ? listBySlug[match[1]] ?? null : null;
+    },
+    addEventListener(type, handler) {
+      docListeners.set(type, handler);
+    },
+    removeEventListener(type) {
+      docListeners.delete(type);
+    },
+    dispatchKey(key) {
+      const handler = docListeners.get("keydown");
+      if (handler) {
+        handler({ key, preventDefault() {} });
+      }
     },
   };
 }
@@ -85,11 +143,13 @@ test("buildWinnerElement builds safe DOM nodes and filters unsafe URLs", () => {
         title: "Safe Clip",
         thumbnail: "https://media.divine.video/t1.jpg",
         video_url: "https://divine.video/video/aaa",
+        media_url: "https://media.divine.video/v1.mp4",
       },
       {
         title: "Bad Clip",
         thumbnail: "javascript:alert(2)",
         video_url: "https://divine.video/video/bbb",
+        media_url: "javascript:alert(3)",
       },
     ],
   });
@@ -114,10 +174,67 @@ test("buildWinnerElement builds safe DOM nodes and filters unsafe URLs", () => {
     thumbs.children[0].getAttribute("href"),
     "https://divine.video/video/aaa"
   );
+  assert.equal(
+    thumbs.children[0].getAttribute("data-media-url"),
+    "https://media.divine.video/v1.mp4"
+  );
   const titleWrap = thumbs.children[0].children[2];
   assert.equal(titleWrap.className, "thumb-title");
   assert.equal(titleWrap.children[0].className, "thumb-title-text");
   assert.equal(titleWrap.children[0].textContent, "Safe Clip");
+
+  const extracted = extractVideoItem(thumbs.children[0]);
+  assert.equal(extracted.mediaUrl, "https://media.divine.video/v1.mp4");
+  assert.equal(extracted.creatorName, "<script>Nate</script>");
+  assert.equal(extracted.periodKey, "2026-12-20");
+});
+
+test("openVideoModal plays loops inline, navigates playlist, and cleans up on close", () => {
+  const doc = createFakeDocument();
+  const trigger = createFakeElement("a");
+  const playlist = [
+    {
+      mediaUrl: "https://media.divine.video/v1.mp4",
+      thumbUrl: "https://media.divine.video/t1.jpg",
+      watchUrl: "https://divine.video/video/111",
+      title: "First Loop",
+      creatorName: "imrdaviis",
+      creatorUrl: "https://imrdaviis.divine.video",
+      periodKey: "2026-12-26",
+    },
+    {
+      mediaUrl: "https://media.divine.video/v2.mp4",
+      thumbUrl: "https://media.divine.video/t2.jpg",
+      watchUrl: "https://divine.video/video/222",
+      title: "Second Loop",
+      creatorName: "improvising nate",
+      creatorUrl: "https://improvisingnate.divine.video",
+      periodKey: "2026-12-25",
+    },
+  ];
+
+  const modal = openVideoModal(doc, playlist, 0, trigger);
+  assert.equal(doc.body.classList.contains("modal-open"), true);
+  assert.equal(doc.body.children.length, 1);
+
+  const dialog = modal.overlay.children[0];
+  const stage = dialog.children[1];
+  const video = stage.children[0];
+  assert.equal(video.tag, "video");
+  assert.equal(video.loop, true);
+  assert.equal(video.src, "https://media.divine.video/v1.mp4");
+  assert.equal(video.played, true);
+
+  doc.dispatchKey("ArrowRight");
+  assert.equal(modal.getCurrentIndex(), 1);
+  assert.equal(video.src, "https://media.divine.video/v2.mp4");
+
+  doc.dispatchKey("Escape");
+  assert.equal(video.paused, true);
+  assert.equal(video.loaded, true);
+  assert.equal(modal.overlay.removed, true);
+  assert.equal(doc.body.classList.contains("modal-open"), false);
+  assert.equal(trigger.focused, true);
 });
 
 test("loadMoreForButton appends entries, updates offset, and removes container at end", async () => {

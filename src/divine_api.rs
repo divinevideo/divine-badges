@@ -14,6 +14,7 @@ pub struct PeriodVideoThumb {
     pub event_id: String,
     pub title: String,
     pub thumbnail: String,
+    pub media_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,6 +29,8 @@ struct RawPeriodVideo {
     title: String,
     #[serde(default)]
     thumbnail: String,
+    #[serde(default)]
+    video_url: String,
     #[serde(default)]
     engagement_score: f64,
     #[serde(default)]
@@ -309,6 +312,8 @@ pub fn parse_period_top_videos_response(
         } else {
             0.0
         };
+        let raw_media_url = item.video_url.trim();
+        let media_url = is_safe_https_thumbnail(raw_media_url).then(|| raw_media_url.to_string());
         let ranked = (
             score,
             item.views,
@@ -318,6 +323,7 @@ pub fn parse_period_top_videos_response(
                 event_id,
                 title: item.title.trim().to_string(),
                 thumbnail: thumbnail.to_string(),
+                media_url,
             },
         );
 

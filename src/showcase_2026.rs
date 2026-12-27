@@ -28,6 +28,8 @@ pub struct TopVideoHighlight {
     pub title: String,
     #[serde(default)]
     pub thumbnail: String,
+    #[serde(default)]
+    pub media_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -229,7 +231,8 @@ fn validate_video_highlight(video: &TopVideoHighlight, field: &str) -> Result<()
             "{field}.event_id must contain exactly 64 lowercase ASCII hexadecimal characters"
         ));
     }
-    validate_https_image_url(&video.thumbnail, &format!("{field}.thumbnail"))
+    validate_https_image_url(&video.thumbnail, &format!("{field}.thumbnail"))?;
+    validate_https_image_url(&video.media_url, &format!("{field}.media_url"))
 }
 
 fn validate_https_image_url(value: &str, field: &str) -> Result<(), String> {

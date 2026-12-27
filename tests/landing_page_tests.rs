@@ -181,11 +181,13 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
                         title: "DIY <script>Hammer".into(),
                         thumbnail: "https://media.divine.video/thumb1.png".into(),
                         video_url: "https://divine.video/video/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                        media_url: Some("https://media.divine.video/clip1.mp4".into()),
                     },
                     AwardVideoThumb {
                         title: "Unsafe thumb".into(),
                         thumbnail: "javascript:alert(1)".into(),
                         video_url: "https://divine.video/video/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                        media_url: Some("javascript:alert(2)".into()),
                     },
                 ],
             }],
@@ -194,9 +196,12 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
 
     assert!(html.contains(r#"class="winner-thumbs""#));
     assert!(html.contains(r#"src="https://media.divine.video/thumb1.png""#));
+    assert!(html.contains(r#"data-media-url="https://media.divine.video/clip1.mp4""#));
+    assert!(html.contains(r#"src="/app/views/landing.js""#));
     assert!(html.contains("DIY &lt;script&gt;Hammer"));
     assert!(!html.contains("<script>"));
     assert!(!html.contains("javascript:alert(1)"));
+    assert!(!html.contains("javascript:alert(2)"));
     assert!(!html.contains("Unsafe thumb"));
 }
 
@@ -268,6 +273,7 @@ fn period_top_videos_url_and_parser_scope_by_author_window_and_engagement() {
             "created_at": period_start + 200,
             "title": "Top engagement in period",
             "thumbnail": "https://media.divine.video/2",
+            "video_url": "https://media.divine.video/2.mp4",
             "engagement_score": 80,
             "views": 200
         },
@@ -312,6 +318,10 @@ fn period_top_videos_url_and_parser_scope_by_author_window_and_engagement() {
     assert_eq!(
         parsed[0].event_id, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "in-period videos must rank before fallback videos and sort by engagement"
+    );
+    assert_eq!(
+        parsed[0].media_url.as_deref(),
+        Some("https://media.divine.video/2.mp4")
     );
     assert_eq!(
         parsed[1].event_id,
@@ -606,6 +616,10 @@ impl PeriodTopVideosClient for StubVideosClient {
             event_id: format!("{:0<64}", author_pubkey.chars().take(8).collect::<String>()),
             title: format!("Clip for {}", &author_pubkey[..4]),
             thumbnail: format!("https://media.divine.video/{}.jpg", &author_pubkey[..4]),
+            media_url: Some(format!(
+                "https://media.divine.video/{}.mp4",
+                &author_pubkey[..4]
+            )),
         }])
     }
 }
@@ -783,6 +797,7 @@ impl PeriodTopVideosClient for MigratedVideosClient {
                 event_id: "1".repeat(64),
                 title: "Active account clip".into(),
                 thumbnail: "https://media.divine.video/active.jpg".into(),
+                media_url: Some("https://media.divine.video/active.mp4".into()),
             }]);
         }
         Ok(Vec::new())
