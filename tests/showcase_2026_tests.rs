@@ -296,3 +296,43 @@ fn export_sql_excludes_all_staff_and_divine_hq_pubkeys() {
         "export-showcase-2026.sql must exclude DIVINE_HQ_PUBKEY"
     );
 }
+
+#[test]
+fn validates_showcase_creator_reel_mp4_url() {
+    let default_snapshot = embedded_showcase_2026().expect("embedded snapshot should parse");
+    assert_eq!(default_snapshot.winner().reel_mp4_url, "");
+
+    let mut empty_url = valid_snapshot_json();
+    empty_url["entries"][0]["reel_mp4_url"] = serde_json::json!("");
+    let parsed_empty = parse_and_validate_showcase_snapshot(&empty_url.to_string())
+        .expect("empty reel_mp4_url should be allowed");
+    assert_eq!(parsed_empty.winner().reel_mp4_url, "");
+
+    let mut valid_url = valid_snapshot_json();
+    valid_url["entries"][0]["reel_mp4_url"] =
+        serde_json::json!("https://media.divine.video/reels/2026-rank-1.mp4");
+    let parsed_valid = parse_and_validate_showcase_snapshot(&valid_url.to_string())
+        .expect("https reel_mp4_url should be allowed");
+    assert_eq!(
+        parsed_valid.winner().reel_mp4_url,
+        "https://media.divine.video/reels/2026-rank-1.mp4"
+    );
+
+    for bad_url in [
+        "javascript:alert(1)",
+        "http://media.divine.video/reels/2026-rank-1.mp4",
+        " https://media.divine.video/reels/2026-rank-1.mp4",
+        "https://media.divine.video/reels/2026 rank 1.mp4",
+        "https://user:pass@media.divine.video/reels/2026-rank-1.mp4",
+    ] {
+        let mut invalid = valid_snapshot_json();
+        invalid["entries"][0]["reel_mp4_url"] = serde_json::json!(bad_url);
+        assert!(
+            matches!(
+                parse_and_validate_showcase_snapshot(&invalid.to_string()),
+                Err(AppError::Config(_))
+            ),
+            "expected reel_mp4_url {bad_url:?} to be rejected"
+        );
+    }
+}

@@ -58,6 +58,8 @@ pub struct ShowcaseCreator {
     pub top_video: Option<TopVideoHighlight>,
     #[serde(default)]
     pub top_videos: Vec<TopVideoHighlight>,
+    #[serde(default)]
+    pub reel_mp4_url: String,
 }
 
 impl ShowcaseCreator {
@@ -188,6 +190,8 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
         }
 
         validate_https_image_url(&entry.picture, "picture").map_err(|msg| entry_error(&msg))?;
+        validate_https_image_url(&entry.reel_mp4_url, "reel_mp4_url")
+            .map_err(|msg| entry_error(&msg))?;
 
         if let Some(video) = &entry.top_video {
             validate_video_highlight(video, "top_video").map_err(|msg| entry_error(&msg))?;
@@ -242,9 +246,12 @@ fn validate_https_image_url(value: &str, field: &str) -> Result<(), String> {
     if value.is_empty() {
         return Ok(());
     }
-    if value != value.trim() || value.chars().any(char::is_control) {
+    if value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Err(format!(
-            "{field} URL must not contain leading/trailing whitespace or control characters"
+            "{field} URL must not contain whitespace or control characters"
         ));
     }
     let parsed = Url::parse(value).map_err(|err| format!("invalid {field} URL: {err}"))?;
@@ -252,10 +259,10 @@ fn validate_https_image_url(value: &str, field: &str) -> Result<(), String> {
         return Err(format!("{field} URL must use https://"));
     }
     if parsed.host_str().is_none() {
-        return Err("picture URL must include a host".into());
+        return Err(format!("{field} URL must include a host"));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("picture URL must not include credentials".into());
+        return Err(format!("{field} URL must not include credentials"));
     }
     Ok(())
 }

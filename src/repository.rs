@@ -22,11 +22,13 @@ pub fn save_badge_definition_sql() -> &'static str {
 }
 
 pub fn recent_completed_runs_sql() -> &'static str {
-    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
+    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
 }
 
+pub const SELECT_COMPLETED_RUN_BY_PERIOD_SQL: &str = "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'";
+
 pub fn award_run_by_key_sql() -> &'static str {
-    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message FROM award_runs WHERE award_slug = ?1 AND period_key = ?2"
+    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2"
 }
 
 pub fn upsert_award_run_sql() -> &'static str {
@@ -333,6 +335,8 @@ mod d1_repository {
         discord_message_sent: i64,
         status: String,
         error_message: Option<String>,
+        #[serde(default)]
+        reel_mp4_url: Option<String>,
     }
 
     impl D1AwardRepository {
@@ -526,6 +530,22 @@ mod d1_repository {
                 .results()
                 .map_err(repository_error)?;
             rows.into_iter().map(TryInto::try_into).collect()
+        }
+
+        async fn load_completed_run_for_period(
+            &self,
+            award_slug: &str,
+            period_key: &str,
+        ) -> Result<Option<AwardRun>, AppError> {
+            let statement = self
+                .db
+                .prepare(crate::repository::SELECT_COMPLETED_RUN_BY_PERIOD_SQL)
+                .bind(&[JsValue::from_str(award_slug), JsValue::from_str(period_key)])
+                .map_err(repository_error)?;
+
+            let row: Option<StoredAwardRun> =
+                statement.first(None).await.map_err(repository_error)?;
+            row.map(TryInto::try_into).transpose()
         }
 
         async fn mark_fetch_failed(
@@ -1139,6 +1159,7 @@ mod d1_repository {
                     AppError::Repository(format!("unknown award run status {}", value.status))
                 })?,
                 error_message: value.error_message,
+                reel_mp4_url: value.reel_mp4_url,
             })
         }
     }

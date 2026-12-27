@@ -239,6 +239,19 @@ impl AwardRepository for FakeRepo {
         Ok(runs)
     }
 
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        Ok(self
+            .runs
+            .borrow()
+            .get(&(award_slug.to_string(), period_key.to_string()))
+            .filter(|run| run.status == AwardRunStatus::Completed)
+            .cloned())
+    }
+
     async fn mark_fetch_failed(
         &self,
         slug: &str,

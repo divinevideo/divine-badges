@@ -14,7 +14,9 @@ use divine_badges::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClai
 use divine_badges::nostr::SignedNostrEvent;
 use divine_badges::ports::{AwardRepository, PeriodTopVideosClient};
 use divine_badges::profile::DIVINE_BADGES_PROFILE;
-use divine_badges::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
+use divine_badges::public_routes::{
+    classify_public_route, parse_award_reel_path, PublicAppAsset, PublicRouteMatch,
+};
 use futures::executor::block_on;
 
 #[test]
@@ -478,6 +480,67 @@ fn public_routes_classify_2026_showcase_and_badge_artwork() {
     );
 }
 
+#[test]
+fn classify_public_route_matches_highlight_reel_routes() {
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_day/2026-12-26"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_week/2026-W51"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_month/2026-11"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_day/2026-12-26"),
+        Some(("diviner_of_the_day", "2026-12-26"))
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_week/2026-W51"),
+        Some(("diviner_of_the_week", "2026-W51"))
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_month/2026-11"),
+        Some(("diviner_of_the_month", "2026-11"))
+    );
+    assert_eq!(
+        classify_public_route("/reel/2026/1"),
+        PublicRouteMatch::Showcase2026ReelPage(1)
+    );
+    assert_eq!(
+        classify_public_route("/reel/2026/10"),
+        PublicRouteMatch::Showcase2026ReelPage(10)
+    );
+
+    for invalid in [
+        "/reel/2026/0",
+        "/reel/2026/01",
+        "/reel/2026/+1",
+        "/reel/2026/11",
+        "/reel/2026/abc",
+        "/reel/2026/1/extra",
+        "/reel/2026/",
+        "/reel/unknown/2026-12-26",
+        "/reel/diviner_of_the_day/",
+        "/reel/diviner_of_the_day/..",
+        "/reel/diviner_of_the_day/2026-12-26/extra",
+    ] {
+        assert_eq!(
+            classify_public_route(invalid),
+            PublicRouteMatch::NotFound,
+            "expected NotFound for {invalid}"
+        );
+        assert_eq!(
+            parse_award_reel_path(invalid),
+            None,
+            "expected None from parse_award_reel_path for {invalid}"
+        );
+    }
+}
+
 fn completed_winner_run(slug: &str, period_key: &str, pubkey: &str, name: &str) -> AwardRun {
     let mut run = AwardRun::completed(slug, period_key, "daily", "evt1");
     run.winner_pubkey = Some(pubkey.to_string());
@@ -534,6 +597,17 @@ impl AwardRepository for StubRunsRepo {
             .into_iter()
             .take(limit)
             .collect())
+    }
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        Ok(self
+            .runs_by_slug
+            .get(award_slug)
+            .and_then(|runs| runs.iter().find(|run| run.period_key == period_key))
+            .cloned())
     }
     async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
         unimplemented!()

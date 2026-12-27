@@ -40,6 +40,8 @@ pub enum PublicRouteMatch {
     IssuerPubkey,
     Showcase2026,
     Showcase2026Preview,
+    Showcase2026ReelPage(u8),
+    AwardReelPage,
     BadgeArtworkYear2026,
     BadgeArtworkTop10_2026,
     PreviewBadgeArtworkYear2026,
@@ -49,7 +51,43 @@ pub enum PublicRouteMatch {
     NotFound,
 }
 
+pub fn parse_award_reel_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("/reel/")?;
+    let (slug, period_key) = rest.split_once('/')?;
+    if !matches!(
+        slug,
+        "diviner_of_the_day" | "diviner_of_the_week" | "diviner_of_the_month"
+    ) {
+        return None;
+    }
+    if period_key.is_empty()
+        || period_key.contains('/')
+        || period_key.contains("..")
+        || !period_key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return None;
+    }
+    Some((slug, period_key))
+}
+
+fn parse_showcase_2026_reel_rank(path: &str) -> Option<u8> {
+    let rest = path.strip_prefix("/reel/2026/")?;
+    if rest.is_empty() || rest.starts_with('0') || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let rank: u8 = rest.parse().ok()?;
+    (1..=10).contains(&rank).then_some(rank)
+}
+
 pub fn classify_public_route(path: &str) -> PublicRouteMatch {
+    if let Some(rank) = parse_showcase_2026_reel_rank(path) {
+        return PublicRouteMatch::Showcase2026ReelPage(rank);
+    }
+    if parse_award_reel_path(path).is_some() {
+        return PublicRouteMatch::AwardReelPage;
+    }
     if path.starts_with("/p/") && path.len() > 3 {
         return PublicRouteMatch::ProfilePage;
     }

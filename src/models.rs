@@ -34,6 +34,7 @@ pub struct AwardRun {
     pub push_notified_at: Option<DateTime<Utc>>,
     pub status: AwardRunStatus,
     pub error_message: Option<String>,
+    pub reel_mp4_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +74,7 @@ impl AwardRun {
             push_notified_at: None,
             status: AwardRunStatus::Pending,
             error_message: None,
+            reel_mp4_url: None,
         }
     }
 

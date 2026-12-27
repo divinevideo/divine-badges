@@ -6,6 +6,7 @@ use divine_badges::repository::{
     mark_awarded_sql, mark_completed_sql, mark_definition_failed_sql, mark_discord_pending_sql,
     mark_fetch_failed_sql, mark_preparation_failed_sql, mark_skipped_inactive_sql,
     recent_completed_runs_sql, save_badge_definition_sql, upsert_award_run_sql, AwardRunSqlValue,
+    SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
 };
 use divine_badges::state::AwardRunStatus;
 
@@ -24,6 +25,7 @@ fn pending_award_run_has_no_positive_engagement_score_receipt() {
     assert_eq!(run.prepared_award_event, None);
     assert_eq!(run.discord_claim_token, None);
     assert_eq!(run.discord_lease_expires_at, None);
+    assert_eq!(run.reel_mp4_url, None);
 }
 
 #[test]
@@ -53,7 +55,7 @@ fn recent_completed_runs_query_filters_completed_rows() {
 
 #[test]
 fn every_award_run_select_uses_the_complete_score_receipt_column_order() {
-    let columns = "award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message";
+    let columns = "award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url";
 
     assert_eq!(
         award_run_by_key_sql(),
@@ -65,6 +67,31 @@ fn every_award_run_select_uses_the_complete_score_receipt_column_order() {
             "SELECT {columns} FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
         )
     );
+    assert_eq!(
+        SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
+        format!(
+            "SELECT {columns} FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'"
+        )
+    );
+}
+
+#[test]
+fn award_reel_mp4_url_migration_and_period_query_select_reel_mp4_url() {
+    let sql = include_str!("../migrations/0010_award_reel_mp4_url.sql");
+    let statements: Vec<_> = sql
+        .split(';')
+        .map(str::trim)
+        .filter(|statement| !statement.is_empty())
+        .collect();
+
+    assert_eq!(
+        statements,
+        vec!["ALTER TABLE award_runs ADD COLUMN reel_mp4_url TEXT"]
+    );
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("reel_mp4_url"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("WHERE award_slug = ?1"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("period_key = ?2"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("status = 'completed'"));
 }
 
 #[test]
