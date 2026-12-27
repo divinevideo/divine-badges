@@ -18,6 +18,7 @@ pub mod public_routes;
 #[cfg(target_arch = "wasm32")]
 pub mod relay_client;
 pub mod repository;
+pub mod showcase_2026;
 pub mod state;
 pub mod use_cases;
 #[cfg(target_arch = "wasm32")]
