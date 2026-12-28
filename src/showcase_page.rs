@@ -7,22 +7,60 @@ use crate::awards::{
 use crate::config::creator_link_for_base;
 use crate::showcase_2026::{Showcase2026Snapshot, ShowcaseCreator, ShowcaseStatus};
 
+pub const NOINDEX_ROBOTS_DIRECTIVE: &str = "noindex, nofollow, noarchive, nosnippet, noimageindex";
+pub const ROBOTS_TXT_BODY: &str =
+    "User-agent: *\nDisallow: /2026-preview\nDisallow: /badges/preview/\n";
+pub const PREVIEW_YEAR_2026_BADGE_IMAGE_PATH: &str = "/badges/preview/diviner-of-the-year-2026.png";
+pub const PREVIEW_TOP_10_2026_BADGE_IMAGE_PATH: &str = "/badges/preview/top-10-diviner-2026.png";
+
 pub fn render_showcase_2026_page(
     snapshot: &Showcase2026Snapshot,
     issuer_pubkey: Option<&str>,
     creator_base_url: &str,
 ) -> String {
+    render_showcase_2026_page_inner(snapshot, issuer_pubkey, creator_base_url, false)
+}
+
+/// Renders the unlisted `/2026-preview` page with strict noindex directives,
+/// no OpenGraph/Twitter social cards, and preview-scoped badge artwork URLs.
+pub fn render_showcase_2026_preview_page(
+    snapshot: &Showcase2026Snapshot,
+    issuer_pubkey: Option<&str>,
+    creator_base_url: &str,
+) -> String {
+    render_showcase_2026_page_inner(snapshot, issuer_pubkey, creator_base_url, true)
+}
+
+fn render_showcase_2026_page_inner(
+    snapshot: &Showcase2026Snapshot,
+    issuer_pubkey: Option<&str>,
+    creator_base_url: &str,
+    unlisted_preview: bool,
+) -> String {
     let valid_issuer = issuer_pubkey
         .map(str::trim)
         .filter(|pubkey| is_64_ascii_hex(pubkey));
+
+    let year_badge_art = if unlisted_preview {
+        PREVIEW_YEAR_2026_BADGE_IMAGE_PATH
+    } else {
+        YEAR_2026_BADGE_IMAGE_URL
+    };
+    let top10_badge_art = if unlisted_preview {
+        PREVIEW_TOP_10_2026_BADGE_IMAGE_PATH
+    } else {
+        TOP_10_2026_BADGE_IMAGE_URL
+    };
 
     let preview_banner = render_preview_banner(snapshot);
     let spotlight = snapshot
         .entries
         .first()
-        .map(|winner| render_winner_spotlight(winner, valid_issuer, creator_base_url))
+        .map(|winner| {
+            render_winner_spotlight(winner, valid_issuer, creator_base_url, year_badge_art)
+        })
         .unwrap_or_default();
-    let follow_cta = render_top_ten_cta(valid_issuer);
+    let follow_cta = render_top_ten_cta(valid_issuer, top10_badge_art);
     let roster_cards = snapshot
         .entries
         .iter()
@@ -32,6 +70,19 @@ pub fn render_showcase_2026_page(
 
     let page_title = "Diviner of the Year 2026 · Divine";
     let description = "Celebrating Diviner of the Year 2026 and the Top 10 active human creators whose videos sparked the most positive engagement on Divine in 2026.";
+    let head_meta = if unlisted_preview {
+        format!(
+            r#"<meta name="robots" content="{robots}"><meta name="googlebot" content="{robots}">"#,
+            robots = NOINDEX_ROBOTS_DIRECTIVE,
+        )
+    } else {
+        format!(
+            r#"<meta name="description" content="{description}"><meta property="og:title" content="{page_title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="https://badges.divine.video/2026"><meta property="og:image" content="{og_image}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{page_title}"><meta name="twitter:description" content="{description}"><meta name="twitter:image" content="{og_image}">"#,
+            description = description,
+            page_title = page_title,
+            og_image = escape_html(YEAR_2026_BADGE_IMAGE_URL),
+        )
+    };
     let has_playable_videos = snapshot.entries.iter().any(|creator| {
         creator
             .highlighted_videos()
@@ -49,10 +100,9 @@ pub fn render_showcase_2026_page(
     };
 
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title><meta name="description" content="{description}"><meta property="og:title" content="{page_title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="https://badges.divine.video/2026"><meta property="og:image" content="{og_image}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{page_title}"><meta name="twitter:description" content="{description}"><meta name="twitter:image" content="{og_image}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><div class="splat splat--violet"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a><a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}<header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">2026 Year-End Showcase</span></p><h1>Diviner of the Year 2026<span class="punct">.</span></h1><p class="lede">Ten human creators whose videos sparked the most positive reactions, comments, and reposts across Divine in 2026. No slop. No bots. Real people making real loops.</p></header>{spotlight}{follow_cta}<section class="roster-section"><header class="section-head"><p class="eyebrow eyebrow--pink">The 2026 Class</p><h2>Top 10 Diviners of 2026</h2><p class="deck">Ranked by full-year positive engagement from real people across Divine.</p></header><ol class="roster">{roster_cards}</ol></section><section class="howto"><p class="eyebrow eyebrow--mint">Transparent receipts</p><h2>How 2026 was scored</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Real people reacting positively, commenting, and reposting across the full 2026 UTC calendar year drive the ranking. Negative reactions never help.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not multiply weight, and passive views or loops count for less than active human engagement.</p></li><li><span class="n">3</span><p><b>Active community creators only.</b> Creators must have published an eligible original video in the final 30 days of 2026. Divine staff, Divine HQ, and archived accounts are excluded.</p></li><li><span class="n">4</span><p><b>Verifiable NIP-58 badges.</b> Both {year_badge_name} and {top10_badge_name} are signed on Nostr by the official badges.divine.video issuer.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title>{head_meta}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><div class="splat splat--violet"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a><a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}<header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">2026 Year-End Showcase</span></p><h1>Diviner of the Year 2026<span class="punct">.</span></h1><p class="lede">Ten human creators whose videos sparked the most positive reactions, comments, and reposts across Divine in 2026. No slop. No bots. Real people making real loops.</p></header>{spotlight}{follow_cta}<section class="roster-section"><header class="section-head"><p class="eyebrow eyebrow--pink">The 2026 Class</p><h2>Top 10 Diviners of 2026</h2><p class="deck">Ranked by full-year positive engagement from real people across Divine.</p></header><ol class="roster">{roster_cards}</ol></section><section class="howto"><p class="eyebrow eyebrow--mint">Transparent receipts</p><h2>How 2026 was scored</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Real people reacting positively, commenting, and reposting across the full 2026 UTC calendar year drive the ranking. Negative reactions never help.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not multiply weight, and passive views or loops count for less than active human engagement.</p></li><li><span class="n">3</span><p><b>Active community creators only.</b> Creators must have published an eligible original video in the final 30 days of 2026. Divine staff, Divine HQ, and archived accounts are excluded.</p></li><li><span class="n">4</span><p><b>Verifiable NIP-58 badges.</b> Both {year_badge_name} and {top10_badge_name} are signed on Nostr by the official badges.divine.video issuer.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
         page_title = page_title,
-        description = description,
-        og_image = escape_html(YEAR_2026_BADGE_IMAGE_URL),
+        head_meta = head_meta,
         css = page_css(),
         preview_banner = preview_banner,
         spotlight = spotlight,
@@ -80,6 +130,7 @@ fn render_winner_spotlight(
     winner: &ShowcaseCreator,
     issuer_pubkey: Option<&str>,
     creator_base_url: &str,
+    badge_art_url: &str,
 ) -> String {
     let display_name = winner.best_display_name();
     let profile_url =
@@ -105,7 +156,7 @@ fn render_winner_spotlight(
         name = escape_html(&display_name),
         badge_desc = escape_html(DIVINER_OF_THE_YEAR_2026_AWARD.description),
         win_tally = win_tally,
-        badge_art = escape_html(YEAR_2026_BADGE_IMAGE_URL),
+        badge_art = escape_html(badge_art_url),
         engagers = format_number(winner.distinct_positive_engagers),
         reactors = format_number(winner.positive_reactors),
         reposters = format_number(winner.distinct_reposters),
@@ -117,7 +168,7 @@ fn render_winner_spotlight(
     )
 }
 
-fn render_top_ten_cta(issuer_pubkey: Option<&str>) -> String {
+fn render_top_ten_cta(issuer_pubkey: Option<&str>, badge_art_url: &str) -> String {
     let cta_button = issuer_pubkey
         .map(|issuer| {
             let href = format!("/b/30009:{issuer}:{}", TOP_10_DIVINER_2026_AWARD.d_tag);
@@ -130,7 +181,7 @@ fn render_top_ten_cta(issuer_pubkey: Option<&str>) -> String {
 
     format!(
         r#"<section class="follow-cta"><img class="badge-art badge-art--cta" src="{art}" alt="{badge_name}" width="92" height="92"><div class="follow-cta-copy"><span class="cta-kicker">Official cohort badge</span><h3>{badge_name}</h3><p>{badge_desc} Follow the whole 2026 class in one click from the badge page.</p></div>{cta_button}</section>"#,
-        art = escape_html(TOP_10_2026_BADGE_IMAGE_URL),
+        art = escape_html(badge_art_url),
         badge_name = escape_html(TOP_10_DIVINER_2026_AWARD.badge_name),
         badge_desc = escape_html(TOP_10_DIVINER_2026_AWARD.description),
         cta_button = cta_button,

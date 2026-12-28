@@ -28,6 +28,7 @@ pub enum PublicAppAsset {
 pub enum PublicRouteMatch {
     LandingPage,
     Health,
+    RobotsTxt,
     Avatar,
     MePage,
     NewPage,
@@ -38,8 +39,11 @@ pub enum PublicRouteMatch {
     AuthCallbackPage,
     IssuerPubkey,
     Showcase2026,
+    Showcase2026Preview,
     BadgeArtworkYear2026,
     BadgeArtworkTop10_2026,
+    PreviewBadgeArtworkYear2026,
+    PreviewBadgeArtworkTop10_2026,
     AwardWinnersApi,
     AppAsset(PublicAppAsset),
     NotFound,
@@ -58,6 +62,7 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
     match path {
         "/" => PublicRouteMatch::LandingPage,
         "/healthz" => PublicRouteMatch::Health,
+        "/robots.txt" => PublicRouteMatch::RobotsTxt,
         "/avatar.png" => PublicRouteMatch::Avatar,
         "/me" => PublicRouteMatch::MePage,
         "/new" => PublicRouteMatch::NewPage,
@@ -65,8 +70,15 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
         "/auth/callback" => PublicRouteMatch::AuthCallbackPage,
         "/pubkey" => PublicRouteMatch::IssuerPubkey,
         "/2026" => PublicRouteMatch::Showcase2026,
+        "/2026-preview" => PublicRouteMatch::Showcase2026Preview,
         "/badges/diviner-of-the-year-2026.png" => PublicRouteMatch::BadgeArtworkYear2026,
         "/badges/top-10-diviner-2026.png" => PublicRouteMatch::BadgeArtworkTop10_2026,
+        "/badges/preview/diviner-of-the-year-2026.png" => {
+            PublicRouteMatch::PreviewBadgeArtworkYear2026
+        }
+        "/badges/preview/top-10-diviner-2026.png" => {
+            PublicRouteMatch::PreviewBadgeArtworkTop10_2026
+        }
         "/api/awards/diviner_of_the_day/winners"
         | "/api/awards/diviner_of_the_week/winners"
         | "/api/awards/diviner_of_the_month/winners" => PublicRouteMatch::AwardWinnersApi,

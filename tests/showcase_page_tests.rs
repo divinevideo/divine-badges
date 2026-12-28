@@ -3,7 +3,10 @@ use divine_badges::awards::{
     YEAR_2026_BADGE_IMAGE_URL,
 };
 use divine_badges::showcase_2026::{embedded_showcase_2026, ShowcaseStatus, TopVideoHighlight};
-use divine_badges::showcase_page::render_showcase_2026_page;
+use divine_badges::showcase_page::{
+    render_showcase_2026_page, render_showcase_2026_preview_page, NOINDEX_ROBOTS_DIRECTIVE,
+    PREVIEW_TOP_10_2026_BADGE_IMAGE_PATH, PREVIEW_YEAR_2026_BADGE_IMAGE_PATH, ROBOTS_TXT_BODY,
+};
 
 const TEST_ISSUER_PUBKEY: &str = "e21369e63b98f58de8aa171ec9794006eb0118891ae70895106d44525b718d2b";
 const TEST_CREATOR_BASE_URL: &str = "https://divine.video";
@@ -181,4 +184,32 @@ fn omits_badge_links_when_issuer_pubkey_is_none() {
 
     assert!(html.contains("<title>Diviner of the Year 2026 · Divine</title>"));
     assert!(!html.contains("/b/30009:"));
+}
+
+#[test]
+fn preview_route_is_strictly_noindex_omits_social_cards_and_uses_preview_artwork() {
+    let snapshot = embedded_showcase_2026().expect("embedded 2026 snapshot should be valid");
+    let html = render_showcase_2026_preview_page(
+        &snapshot,
+        Some(TEST_ISSUER_PUBKEY),
+        TEST_CREATOR_BASE_URL,
+    );
+
+    assert!(html.contains(&format!(
+        r#"<meta name="robots" content="{NOINDEX_ROBOTS_DIRECTIVE}">"#
+    )));
+    assert!(html.contains(&format!(
+        r#"<meta name="googlebot" content="{NOINDEX_ROBOTS_DIRECTIVE}">"#
+    )));
+    assert!(!html.contains(r#"property="og:"#));
+    assert!(!html.contains(r#"name="twitter:"#));
+    assert!(html.contains(PREVIEW_YEAR_2026_BADGE_IMAGE_PATH));
+    assert!(html.contains(PREVIEW_TOP_10_2026_BADGE_IMAGE_PATH));
+    assert!(!html.contains(YEAR_2026_BADGE_IMAGE_URL));
+    assert!(!html.contains(TOP_10_2026_BADGE_IMAGE_URL));
+    assert!(html.contains("Diviner of the Year 2026"));
+
+    assert!(ROBOTS_TXT_BODY.contains("User-agent: *"));
+    assert!(ROBOTS_TXT_BODY.contains("Disallow: /2026-preview"));
+    assert!(ROBOTS_TXT_BODY.contains("Disallow: /badges/preview/"));
 }
