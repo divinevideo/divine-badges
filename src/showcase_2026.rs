@@ -12,6 +12,7 @@ pub const DIVINE_HQ_PUBKEY: &str =
     "c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e";
 pub const SHOWCASE_2026_KEY: &str = "2026";
 pub const SHOWCASE_2026_COUNT: usize = 10;
+pub const SHOWCASE_2026_MAX_TOP_VIDEOS: usize = 5;
 
 const EMBEDDED_SHOWCASE_2026_JSON: &str = include_str!("../data/showcase_2026.json");
 
@@ -192,8 +193,8 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
             validate_video_highlight(video, "top_video").map_err(|msg| entry_error(&msg))?;
         }
 
-        if entry.top_videos.len() > 3 {
-            return Err(entry_error("top_videos must contain at most 3 entries"));
+        if entry.top_videos.len() > SHOWCASE_2026_MAX_TOP_VIDEOS {
+            return Err(entry_error("top_videos must contain at most 5 entries"));
         }
         let mut seen_video_ids = HashSet::with_capacity(entry.top_videos.len());
         for (video_idx, video) in entry.top_videos.iter().enumerate() {

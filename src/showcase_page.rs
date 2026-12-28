@@ -84,10 +84,11 @@ fn render_showcase_2026_page_inner(
         )
     };
     let has_playable_videos = snapshot.entries.iter().any(|creator| {
+        let limit = if creator.rank == 1 { 5 } else { 3 };
         creator
             .highlighted_videos()
             .into_iter()
-            .take(3)
+            .take(limit)
             .any(|video| {
                 safe_video_url(creator_base_url, &video.event_id).is_some()
                     && is_safe_https_image_url(&video.media_url)
@@ -205,7 +206,7 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
     };
 
     format!(
-        r#"<li class="creator-card {accent_class}"><div class="card-head"><span class="rank-pill">#{rank}</span>{avatar}<div class="card-id"><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a></div></li>"#,
+        r#"<li class="creator-card {accent_class}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a></div></li>"#,
         accent_class = accent_class,
         rank = creator.rank,
         avatar = avatar,
@@ -262,10 +263,11 @@ fn render_video_reel(creator: &ShowcaseCreator, creator_base_url: &str, is_hero:
     let creator_name = creator.best_display_name();
     let creator_url =
         creator_link_for_base(creator_base_url, creator.nip05.as_deref(), &creator.pubkey);
+    let max_videos = if is_hero { 5 } else { 3 };
     let cards: Vec<String> = creator
         .highlighted_videos()
         .into_iter()
-        .take(3)
+        .take(max_videos)
         .filter_map(|video| {
             let video_url = safe_video_url(creator_base_url, &video.event_id)?;
             let trimmed_title = video.title.trim();
@@ -441,14 +443,17 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .avatar--hero img,.avatar--hero .placeholder{width:96px;height:96px;border-width:3px}
 .avatar .placeholder{display:grid;place-items:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.75rem;color:var(--dark)}
 .avatar--hero .placeholder{font-size:2.4rem}
-.win-tally{font-size:.86rem;font-weight:600;color:var(--dark);opacity:.78}
+.win-tally{font-size:.82rem;line-height:1.35;font-weight:600;color:var(--dark);opacity:.78}
 .stats{display:grid;gap:12px;margin-top:24px}
 .stats--hero{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
-.stats--card{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:18px}
-.stats div{background:var(--off);border:2px solid var(--dark);border-radius:16px;padding:12px 14px}
-.stats dt{font-size:.74rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;opacity:.68;color:var(--dark)}
-.stats dd{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.35rem;color:var(--dark);font-variant-numeric:tabular-nums;margin-top:2px}
+.stats--card{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:auto;padding-top:16px}
+.stats div{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0;background:var(--off);border:2px solid var(--dark);border-radius:16px;padding:12px 14px}
+.stats dt{font-size:.72rem;font-weight:700;line-height:1.25;text-transform:uppercase;letter-spacing:.025em;opacity:.68;color:var(--dark);overflow-wrap:break-word}
+.stats dd{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.35rem;line-height:1.05;color:var(--dark);font-variant-numeric:tabular-nums;margin-top:0}
 .stats--hero dd{font-size:1.65rem}
+.stats--card div{padding:9px 8px;border-radius:14px}
+.stats--card dt{font-size:.6rem;letter-spacing:.01em;line-height:1.2}
+.stats--card dd{font-size:clamp(1.02rem,1.25vw,1.18rem)}
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
 .btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:999px;border:2px solid var(--dark);font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.96rem;transition:transform .16s ease,box-shadow .16s ease,background .16s ease,color .16s ease}
 .btn:hover{transform:translate(-2px,-2px)}
@@ -465,8 +470,8 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .section-head{display:grid;gap:12px;max-width:62ch;margin-bottom:32px}
 .section-head h2{color:var(--off);font-size:clamp(2.2rem,5vw,4rem)}
 .section-head .deck{color:var(--mint);font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:clamp(1.15rem,1.6vw,1.5rem);line-height:1.3}
-.roster{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}
-.creator-card{display:flex;flex-direction:column;justify-content:space-between;background:var(--off);color:var(--dark);border:2px solid var(--dark);border-radius:22px;padding:22px;box-shadow:6px 6px 0 var(--green);transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1)}
+.roster{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.creator-card{display:flex;flex-direction:column;background:var(--off);color:var(--dark);border:2px solid var(--dark);border-radius:22px;padding:20px;box-shadow:6px 6px 0 var(--green);transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1)}
 .creator-card:hover{transform:translate(-3px,-3px)}
 .card--gold{background:var(--mint);box-shadow:6px 6px 0 var(--yellow)}
 .card--pink{box-shadow:6px 6px 0 var(--pink)}
@@ -474,16 +479,16 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .card--orange{box-shadow:6px 6px 0 var(--orange)}
 .card--yellow{box-shadow:6px 6px 0 var(--yellow)}
 .card--green{box-shadow:6px 6px 0 var(--green)}
-.card-head{display:grid;grid-template-columns:auto auto 1fr;gap:14px;align-items:center}
-.rank-pill{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 10px;border-radius:999px;background:var(--dark);color:var(--yellow);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.05rem;font-variant-numeric:tabular-nums}
-.card-id{display:flex;flex-direction:column;gap:4px;min-width:0}
-.creator-name{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(1.3rem,1.8vw,1.65rem);color:var(--dark);line-height:1.08;overflow-wrap:anywhere}
+.card-head{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
+.rank-pill{align-self:flex-start;display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 11px;border-radius:999px;background:var(--dark);color:var(--yellow);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:.82rem;line-height:1;font-variant-numeric:tabular-nums}
+.card-id{display:flex;flex-direction:column;gap:5px;min-width:0}
+.creator-name{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(1.2rem,1.45vw,1.42rem);color:var(--dark);line-height:1.12;overflow-wrap:break-word;text-wrap:balance}
 .creator-name:hover{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--pink);text-underline-offset:3px}
-.video-reel{margin-top:20px}
+.video-reel{margin-top:18px}
 .video-reel--hero{margin-top:24px}
 .reel-label{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--dark);opacity:.72;margin-bottom:10px}
 .reel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.video-reel--hero .reel-grid{gap:14px;max-width:560px}
+.video-reel--hero .reel-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;max-width:none}
 .reel-card{position:relative;display:block;aspect-ratio:9/14;border-radius:16px;overflow:hidden;border:2px solid var(--dark);background:var(--dark);box-shadow:4px 4px 0 var(--dark);transition:transform .16s ease,box-shadow .16s ease}
 .reel-card:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--dark)}
 .reel-card img{width:100%;height:100%;object-fit:cover;display:block}
@@ -541,16 +546,23 @@ body.modal-open{overflow:hidden}
 .roster-section{animation-delay:.22s}
 .howto{animation-delay:.28s}
 .foot{animation-delay:.32s}
+@media (max-width:1160px){
+  .roster{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (max-width:860px){
   .spotlight-top{grid-template-columns:1fr}
   .badge-art--hero{width:96px;height:96px}
+  .video-reel--hero .reel-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .follow-cta{grid-template-columns:1fr;text-align:left}
   .btn--dark{white-space:normal}
+}
+@media (max-width:720px){
+  .roster{grid-template-columns:1fr}
 }
 @media (max-width:640px){
   .topbar{padding:18px 0}
   .spotlight-id{grid-template-columns:1fr}
-  .roster{grid-template-columns:1fr}
+  .video-reel--hero .reel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stats--card{grid-template-columns:repeat(2,minmax(0,1fr))}
   .foot{grid-template-columns:1fr}
 }

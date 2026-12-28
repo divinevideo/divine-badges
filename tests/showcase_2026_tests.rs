@@ -31,6 +31,7 @@ fn embedded_showcase_2026_snapshot_is_valid() {
 
     assert_eq!(snapshot.winner().rank, 1);
     assert_eq!(snapshot.winner().pubkey, snapshot.entries[0].pubkey);
+    assert_eq!(snapshot.winner().top_videos.len(), 5);
     assert!(!snapshot.winner().best_display_name().is_empty());
 }
 
