@@ -25,7 +25,7 @@
 --   2. Update `data/showcase_2026.json` with the returned 10 rows, setting:
 --        - `"status": "final"`
 --        - `"as_of_utc": "2026-12-31T11:00:00Z"`
---        - `"top_videos"`: map each `(event_id, title, thumbnail, media_url)` tuple in `top_3_videos` to
+--        - `"top_videos"`: map each `(event_id, title, thumbnail, media_url)` tuple in `top_5_videos` to
 --          `{ "event_id": ..., "title": ..., "thumbnail": ..., "media_url": ... }` (empty array if none)
 --        - `"top_video"`: first element of `"top_videos"` (or `null` if empty).
 --   3. Verify with `cargo test --test showcase_2026_tests` and `npm run check && npm run check:wasm`.
@@ -253,9 +253,9 @@ WITH
             arrayMap(
                 x -> tuple(x.2, x.3, x.4, x.5),
                 arraySort(groupArray((video_rank, event_id, title, thumbnail, media_url)))
-            ) AS top_3_videos
+            ) AS top_5_videos
         FROM top_videos_ranked
-        WHERE video_rank <= 3
+        WHERE video_rank <= 5
         GROUP BY pubkey
     ),
     profiles AS (
@@ -287,7 +287,7 @@ SELECT
     coalesce(w.daily_wins, toUInt64(0)) AS daily_wins,
     coalesce(w.weekly_wins, toUInt64(0)) AS weekly_wins,
     coalesce(w.monthly_wins, toUInt64(0)) AS monthly_wins,
-    tv.top_3_videos AS top_3_videos
+    tv.top_5_videos AS top_5_videos
 FROM top10 AS t
 LEFT ANY JOIN profiles AS p ON p.pubkey = t.pubkey
 LEFT ANY JOIN award_wins AS w ON w.pubkey = t.pubkey

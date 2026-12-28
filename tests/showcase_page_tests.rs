@@ -70,6 +70,9 @@ fn renders_winner_hero_all_ten_creators_badge_links_and_methodology() {
         "https://divine.video/video/eee071679240ed0cec08a21e57a4da83a0a7afe81009e305227dea5672bca50d"
     ));
     assert!(html.contains("How to use Divine"));
+    assert!(html.contains("A lot of new users today!"));
+    assert!(html.contains("Thank you Divine Team!"));
+    assert!(html.contains("grid-template-columns:repeat(5,minmax(0,1fr))"));
     assert!(html.contains(
         "https://media.divine.video/3f89fe85ce40acee67099992af2aee7da04a66d8038854d8e5b7cb85bebd433c"
     ));
