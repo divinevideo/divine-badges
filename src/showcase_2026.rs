@@ -194,7 +194,9 @@ fn validate_showcase_snapshot(snapshot: &Showcase2026Snapshot) -> Result<(), App
         }
 
         if entry.top_videos.len() > SHOWCASE_2026_MAX_TOP_VIDEOS {
-            return Err(entry_error("top_videos must contain at most 5 entries"));
+            return Err(entry_error(&format!(
+                "top_videos must contain at most {SHOWCASE_2026_MAX_TOP_VIDEOS} entries"
+            )));
         }
         let mut seen_video_ids = HashSet::with_capacity(entry.top_videos.len());
         for (video_idx, video) in entry.top_videos.iter().enumerate() {

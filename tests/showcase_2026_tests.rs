@@ -153,6 +153,18 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
     dup_video["entries"][0]["top_videos"][1] = first_video;
     assert!(parse_and_validate_showcase_snapshot(&dup_video.to_string()).is_err());
 
+    let mut too_many_videos = valid_snapshot_json();
+    too_many_videos["entries"][0]["top_videos"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!(TopVideoHighlight {
+            event_id: "1".repeat(64),
+            title: "Sixth video".into(),
+            thumbnail: "https://media.divine.video/sixth-thumb".into(),
+            media_url: "https://media.divine.video/sixth-media".into(),
+        }));
+    assert!(parse_and_validate_showcase_snapshot(&too_many_videos.to_string()).is_err());
+
     let mut missing_top_video = valid_snapshot_json();
     missing_top_video["entries"][0]["top_video"] = serde_json::Value::Null;
     let parsed: Showcase2026Snapshot =

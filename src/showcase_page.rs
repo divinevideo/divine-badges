@@ -5,7 +5,9 @@ use crate::awards::{
     YEAR_2026_BADGE_IMAGE_URL,
 };
 use crate::config::creator_link_for_base;
-use crate::showcase_2026::{Showcase2026Snapshot, ShowcaseCreator, ShowcaseStatus};
+use crate::showcase_2026::{
+    Showcase2026Snapshot, ShowcaseCreator, ShowcaseStatus, SHOWCASE_2026_MAX_TOP_VIDEOS,
+};
 
 pub const NOINDEX_ROBOTS_DIRECTIVE: &str = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 pub const ROBOTS_TXT_BODY: &str =
@@ -84,7 +86,11 @@ fn render_showcase_2026_page_inner(
         )
     };
     let has_playable_videos = snapshot.entries.iter().any(|creator| {
-        let limit = if creator.rank == 1 { 5 } else { 3 };
+        let limit = if creator.rank == 1 {
+            SHOWCASE_2026_MAX_TOP_VIDEOS
+        } else {
+            3
+        };
         creator
             .highlighted_videos()
             .into_iter()
@@ -263,7 +269,11 @@ fn render_video_reel(creator: &ShowcaseCreator, creator_base_url: &str, is_hero:
     let creator_name = creator.best_display_name();
     let creator_url =
         creator_link_for_base(creator_base_url, creator.nip05.as_deref(), &creator.pubkey);
-    let max_videos = if is_hero { 5 } else { 3 };
+    let max_videos = if is_hero {
+        SHOWCASE_2026_MAX_TOP_VIDEOS
+    } else {
+        3
+    };
     let cards: Vec<String> = creator
         .highlighted_videos()
         .into_iter()
@@ -451,8 +461,8 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .stats dt{font-size:.72rem;font-weight:700;line-height:1.25;text-transform:uppercase;letter-spacing:.025em;opacity:.68;color:var(--dark);overflow-wrap:break-word}
 .stats dd{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.35rem;line-height:1.05;color:var(--dark);font-variant-numeric:tabular-nums;margin-top:0}
 .stats--hero dd{font-size:1.65rem}
-.stats--card div{padding:9px 8px;border-radius:14px}
-.stats--card dt{font-size:.6rem;letter-spacing:.01em;line-height:1.2}
+.stats--card div{padding:9px 7px;border-radius:14px}
+.stats--card dt{font-size:.6rem;letter-spacing:0;line-height:1.2}
 .stats--card dd{font-size:clamp(1.02rem,1.25vw,1.18rem)}
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
 .btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:999px;border:2px solid var(--dark);font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.96rem;transition:transform .16s ease,box-shadow .16s ease,background .16s ease,color .16s ease}
@@ -546,7 +556,7 @@ body.modal-open{overflow:hidden}
 .roster-section{animation-delay:.22s}
 .howto{animation-delay:.28s}
 .foot{animation-delay:.32s}
-@media (max-width:1160px){
+@media (max-width:1200px){
   .roster{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:860px){
@@ -556,7 +566,7 @@ body.modal-open{overflow:hidden}
   .follow-cta{grid-template-columns:1fr;text-align:left}
   .btn--dark{white-space:normal}
 }
-@media (max-width:720px){
+@media (max-width:800px){
   .roster{grid-template-columns:1fr}
 }
 @media (max-width:640px){
