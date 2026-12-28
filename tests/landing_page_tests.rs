@@ -429,12 +429,28 @@ fn public_routes_classify_2026_showcase_and_badge_artwork() {
         PublicRouteMatch::Showcase2026
     );
     assert_eq!(
+        classify_public_route("/2026-preview"),
+        PublicRouteMatch::Showcase2026Preview
+    );
+    assert_eq!(
+        classify_public_route("/robots.txt"),
+        PublicRouteMatch::RobotsTxt
+    );
+    assert_eq!(
         classify_public_route("/badges/diviner-of-the-year-2026.png"),
         PublicRouteMatch::BadgeArtworkYear2026
     );
     assert_eq!(
         classify_public_route("/badges/top-10-diviner-2026.png"),
         PublicRouteMatch::BadgeArtworkTop10_2026
+    );
+    assert_eq!(
+        classify_public_route("/badges/preview/diviner-of-the-year-2026.png"),
+        PublicRouteMatch::PreviewBadgeArtworkYear2026
+    );
+    assert_eq!(
+        classify_public_route("/badges/preview/top-10-diviner-2026.png"),
+        PublicRouteMatch::PreviewBadgeArtworkTop10_2026
     );
     assert_eq!(
         classify_public_route("/2026/extra"),

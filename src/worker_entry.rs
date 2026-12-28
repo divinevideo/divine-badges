@@ -29,7 +29,10 @@ mod wasm_entry {
     use crate::relay_client::WasmRelayClient;
     use crate::repository::D1AwardRepository;
     use crate::showcase_2026::{embedded_showcase_2026, ShowcaseStatus};
-    use crate::showcase_page::render_showcase_2026_page;
+    use crate::showcase_page::{
+        render_showcase_2026_page, render_showcase_2026_preview_page, NOINDEX_ROBOTS_DIRECTIVE,
+        ROBOTS_TXT_BODY,
+    };
     use crate::showcase_publish::publish_showcase_2026;
     use crate::use_cases::run_award_tick;
 
@@ -43,13 +46,23 @@ mod wasm_entry {
         match (method, classify_public_route(path.as_str())) {
             (Method::Get, PublicRouteMatch::LandingPage) => serve_landing_page(env).await,
             (Method::Get, PublicRouteMatch::Health) => Response::ok("ok"),
+            (Method::Get, PublicRouteMatch::RobotsTxt) => serve_robots_txt(),
             (Method::Get, PublicRouteMatch::Avatar) => serve_png(AVATAR_PNG),
             (Method::Get, PublicRouteMatch::Showcase2026) => serve_showcase_2026(req, env).await,
+            (Method::Get, PublicRouteMatch::Showcase2026Preview) => {
+                serve_showcase_2026_preview(env).await
+            }
             (Method::Get, PublicRouteMatch::BadgeArtworkYear2026) => {
                 serve_showcase_2026_png(req, env, BADGE_YEAR_2026_PNG)
             }
             (Method::Get, PublicRouteMatch::BadgeArtworkTop10_2026) => {
                 serve_showcase_2026_png(req, env, BADGE_TOP_10_2026_PNG)
+            }
+            (Method::Get, PublicRouteMatch::PreviewBadgeArtworkYear2026) => {
+                serve_noindex_png(BADGE_YEAR_2026_PNG)
+            }
+            (Method::Get, PublicRouteMatch::PreviewBadgeArtworkTop10_2026) => {
+                serve_noindex_png(BADGE_TOP_10_2026_PNG)
             }
             (Method::Get, PublicRouteMatch::AwardWinnersApi) => {
                 serve_award_winners_api(req, env).await
@@ -417,6 +430,58 @@ mod wasm_entry {
                 .set("cache-control", "private, no-store, max-age=0")?;
             response.headers_mut().set("vary", "authorization")?;
         }
+        Ok(response)
+    }
+
+    fn serve_robots_txt() -> worker::Result<Response> {
+        let mut response = Response::ok(ROBOTS_TXT_BODY)?;
+        response
+            .headers_mut()
+            .set("content-type", "text/plain; charset=utf-8")?;
+        response
+            .headers_mut()
+            .set("cache-control", "public, max-age=3600")?;
+        Ok(response)
+    }
+
+    fn serve_noindex_png(bytes: &[u8]) -> worker::Result<Response> {
+        let mut response = Response::from_bytes(bytes.to_vec())?;
+        response.headers_mut().set("content-type", "image/png")?;
+        response
+            .headers_mut()
+            .set("cache-control", "no-store, max-age=0")?;
+        response
+            .headers_mut()
+            .set("x-robots-tag", NOINDEX_ROBOTS_DIRECTIVE)?;
+        Ok(response)
+    }
+
+    async fn serve_showcase_2026_preview(env: Env) -> worker::Result<Response> {
+        let snapshot = match embedded_showcase_2026() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let issuer_pubkey = binding_string(&env, "NOSTR_ISSUER_NSEC")
+            .ok()
+            .and_then(|nsec| CrateNostrSigner::from_nsec(&nsec).ok())
+            .map(|signer| signer.public_key());
+        let html = render_showcase_2026_preview_page(
+            &snapshot,
+            issuer_pubkey.as_deref(),
+            &creator_base_url,
+        );
+        let mut response = Response::from_html(html)?;
+        response
+            .headers_mut()
+            .set("cache-control", "no-store, max-age=0")?;
+        response
+            .headers_mut()
+            .set("x-robots-tag", NOINDEX_ROBOTS_DIRECTIVE)?;
+        response
+            .headers_mut()
+            .set("referrer-policy", "no-referrer")?;
         Ok(response)
     }
 
