@@ -23,7 +23,7 @@ Winning a Diviner award (Daily, Weekly, Monthly, or 2026 Top 10 / Diviner of the
     - 2.0s `divine.video` outro card
     - Snappy 0.35s `xfade` + `acrossfade` transitions between intro → clips → outro (falling back to straight concat when a segment is too short)
   - Optional BUD-02 Blossom upload step (`--upload`, PUT to `https://media.divine.video/upload` with signed kind-24242 auth, never hardcoding secrets).
-  - Compiled MP4 URLs stored in `data/showcase_2026.json` (`reel_mp4_url`) for the 2026 Top 10 and in an optional D1 column (`migrations/0010_award_reel_mp4_url.sql`, `award_runs.reel_mp4_url TEXT`) for Daily/Weekly/Monthly awards, writable via an `ADMIN_TOKEN`-authenticated `POST /admin/awards/<award_slug>/<period_key>/reel-mp4` endpoint. When present, the reel page renders a **Download reel (MP4)** button and emits `og:video` / `og:video:type` tags.
+  - Compiled MP4 URLs stored in `data/showcase_2026.json` (`reel_mp4_url`) for the 2026 Top 10 and in an optional D1 column (`migrations/0011_award_reel_mp4_url.sql`, `award_runs.reel_mp4_url TEXT`) for Daily/Weekly/Monthly awards, writable via an `ADMIN_TOKEN`-authenticated `POST /admin/awards/<award_slug>/<period_key>/reel-mp4` endpoint. When present, the reel page renders a **Download reel (MP4)** button and emits `og:video` / `og:video:type` tags.
   - Automated GitHub Actions workflow (`.github/workflows/render-highlight-reels.yml`, scheduled + `workflow_dispatch`) that renders and uploads new Daily/Weekly/Monthly reels and posts `reel_mp4_url` back to D1.
 
 ## Non-Goals & Anti-Goals

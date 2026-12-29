@@ -4,7 +4,7 @@
 
 **Goal:** Give every Diviner award winner (Daily, Weekly, Monthly, and 2026 Top 10) a shareable highlight reel page with social OG previews + native Share/Copy controls, plus a reproducible 9:16 MP4 highlight reel renderer (`ffmpeg` + ImageMagick) with optional Blossom upload and one-click MP4 download.
 
-**Architecture:** The Cloudflare Worker adds read-only reel routes (`/reel/<award_slug>/<period_key>` and `/reel/2026/<rank>`) backed by D1 + `HistoricalAwardRepository` + `Showcase2026Snapshot`, rendering an auto-advancing vertical loop player (`assets/app/views/reel.js`) and rich OG/Twitter tags. An additive D1 migration (`0010_award_reel_mp4_url.sql`) and optional `reel_mp4_url` field on `ShowcaseCreator` attach stitched MP4 downloads rendered by a standalone Node + `ffmpeg` + `magick` CLI (`scripts/render-highlight-reel.mjs`).
+**Architecture:** The Cloudflare Worker adds read-only reel routes (`/reel/<award_slug>/<period_key>` and `/reel/2026/<rank>`) backed by D1 + `HistoricalAwardRepository` + `Showcase2026Snapshot`, rendering an auto-advancing vertical loop player (`assets/app/views/reel.js`) and rich OG/Twitter tags. An additive D1 migration (`0011_award_reel_mp4_url.sql`) and optional `reel_mp4_url` field on `ShowcaseCreator` attach stitched MP4 downloads rendered by a standalone Node + `ffmpeg` + `magick` CLI (`scripts/render-highlight-reel.mjs`).
 
 **Tech Stack:** Rust (`worker`, `serde`, `chrono`, `url`), Cloudflare D1, Vanilla ES modules (`assets/app/views/`), Node.js (`node:test`), `ffmpeg` / `ffprobe`, ImageMagick (`magick`).
 
@@ -32,7 +32,7 @@
 ### Task 1: Schema, Data Model, and Public Route Classification for Highlight Reels
 
 **Files:**
-- Create: `migrations/0010_award_reel_mp4_url.sql`
+- Create: `migrations/0011_award_reel_mp4_url.sql`
 - Modify: `src/models.rs`
 - Modify: `src/repository.rs`
 - Modify: `src/showcase_2026.rs`
@@ -58,14 +58,14 @@
     - `/reel/2026/0`, `/reel/2026/11`, `/reel/2026/abc`, `/reel/unknown/2026-12-26`, `/reel/diviner_of_the_day/` -> `PublicRouteMatch::NotFound`
     - `/app/views/reel.js` -> `PublicRouteMatch::AppAsset(PublicAppAsset::ViewsReelJs)`
   - In `tests/showcase_2026_tests.rs`: assert `reel_mp4_url` accepts empty or valid `https://...` and rejects `javascript:alert(1)` and `http://...`.
-  - In `tests/repository_sql_tests.rs`: assert `migrations/0010_award_reel_mp4_url.sql` adds `reel_mp4_url TEXT` and `SELECT_COMPLETED_RUN_BY_PERIOD_SQL` selects `reel_mp4_url`.
+  - In `tests/repository_sql_tests.rs`: assert `migrations/0011_award_reel_mp4_url.sql` adds `reel_mp4_url TEXT` and `SELECT_COMPLETED_RUN_BY_PERIOD_SQL` selects `reel_mp4_url`.
 
 - [ ] **Step 2: Run tests to verify they fail**
   - Run: `cargo test --test landing_page_tests --test showcase_2026_tests --test repository_sql_tests`
   - Expected: FAIL (missing variants/fields/migration).
 
 - [ ] **Step 3: Implement migration, model/repository fields, snapshot validation, and route matching**
-  - Create `migrations/0010_award_reel_mp4_url.sql`: `ALTER TABLE award_runs ADD COLUMN reel_mp4_url TEXT;`
+  - Create `migrations/0011_award_reel_mp4_url.sql`: `ALTER TABLE award_runs ADD COLUMN reel_mp4_url TEXT;`
   - Add `pub reel_mp4_url: Option<String>` to `AwardRun` (default `None` in `AwardRun::pending`).
   - Add `load_completed_run_for_period` to `AwardRepository`, `D1AwardRepository` (including `reel_mp4_url` in `SELECT_RECENT_COMPLETED_RUNS_SQL` and new `SELECT_COMPLETED_RUN_BY_PERIOD_SQL`), `HistoricalAwardRepository` (checks D1 first, falls back to `historical_runs_for_slug`), and test fake repositories.
   - Add `#[serde(default)] pub reel_mp4_url: String` to `ShowcaseCreator` and validate via `validate_https_image_url`.
@@ -76,7 +76,7 @@
   - Expected: PASS.
 
 - [ ] **Step 5: Commit**
-  - `git add migrations/0010_award_reel_mp4_url.sql src/models.rs src/ports.rs src/repository.rs src/historical_awards.rs src/showcase_2026.rs src/public_routes.rs tests/`
+  - `git add migrations/0011_award_reel_mp4_url.sql src/models.rs src/ports.rs src/repository.rs src/historical_awards.rs src/showcase_2026.rs src/public_routes.rs tests/`
   - `git commit -m "feat(reels): add reel_mp4_url schema, period lookup, and reel route classification"`
 
 ---

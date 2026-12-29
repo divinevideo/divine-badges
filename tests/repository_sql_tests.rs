@@ -79,7 +79,7 @@ fn every_award_run_select_uses_the_complete_score_receipt_column_order() {
 
 #[test]
 fn award_reel_mp4_url_migration_and_period_query_select_reel_mp4_url() {
-    let sql = include_str!("../migrations/0010_award_reel_mp4_url.sql");
+    let sql = include_str!("../migrations/0011_award_reel_mp4_url.sql");
     let statements: Vec<_> = sql
         .split(';')
         .map(str::trim)
