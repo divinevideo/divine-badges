@@ -19,11 +19,6 @@ on:
         required: false
         type: string
         default: ''
-      badges_base:
-        description: Base URL of the badges Worker
-        required: false
-        type: string
-        default: 'https://badges.divine.video'
 
 permissions:
   contents: read
@@ -72,7 +67,7 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           AWARD_SLUG: ${{ github.event.inputs.award_slug }}
           PERIOD_KEY: ${{ github.event.inputs.period_key }}
-          BADGES_BASE: ${{ github.event.inputs.badges_base || 'https://badges.divine.video' }}
+          BADGES_BASE: https://badges.divine.video
         run: |
           if [ -n "$AWARD_SLUG" ] && [ -n "$PERIOD_KEY" ]; then
             node scripts/render-highlight-reel.mjs \

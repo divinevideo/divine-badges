@@ -117,6 +117,43 @@ function dynamicPointsize(text, tiers) {
   return String(tiers.at(-1)[1]);
 }
 
+function circularCompositeArgs({ inputPath, size, geometry }) {
+  const half = Math.floor(size / 2);
+  return [
+    "(",
+    inputPath,
+    "-auto-orient",
+    "-resize",
+    `${size}x${size}^`,
+    "-gravity",
+    "center",
+    "-extent",
+    `${size}x${size}`,
+    "-alpha",
+    "set",
+    "(",
+    "+clone",
+    "-alpha",
+    "transparent",
+    "-fill",
+    "white",
+    "-draw",
+    `circle ${half},${half} ${half},2`,
+    ")",
+    "-compose",
+    "DstIn",
+    "-composite",
+    ")",
+    "-gravity",
+    "north",
+    "-geometry",
+    geometry,
+    "-compose",
+    "Over",
+    "-composite",
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // ImageMagick argument builders (1080x1920 cards + transparent watermark pill)
 // ---------------------------------------------------------------------------
@@ -238,60 +275,23 @@ export function buildIntroMagickArgs({
       "#27C58B",
       "-draw",
       "circle 540,610 540,492",
-      "(",
-      avatarPath,
-      "-auto-orient",
-      "-resize",
-      "220x220^",
-      "-gravity",
-      "center",
-      "-extent",
-      "220x220",
-      "-alpha",
-      "set",
-      "(",
-      "+clone",
-      "-alpha",
-      "extract",
-      "-fill",
-      "black",
-      "-colorize",
-      "100%",
-      "-fill",
-      "white",
-      "-draw",
-      "circle 110,110 110,2",
-      ")",
-      "-compose",
-      "CopyOpacity",
-      "-composite",
-      ")",
-      "-gravity",
-      "north",
-      "-geometry",
-      "+0+500",
-      "-compose",
-      "Over",
-      "-composite"
+      ...circularCompositeArgs({
+        inputPath: avatarPath,
+        size: 220,
+        geometry: "+0+500",
+      })
     );
   }
 
   if (badgePath) {
     const badgeGeom = avatarPath ? "+145+585" : "+0+500";
-    const badgeResize = avatarPath ? "148x148" : "220x220";
+    const badgeSize = avatarPath ? 148 : 220;
     args.push(
-      "(",
-      badgePath,
-      "-resize",
-      badgeResize,
-      ")",
-      "-gravity",
-      "north",
-      "-geometry",
-      badgeGeom,
-      "-compose",
-      "Over",
-      "-composite"
+      ...circularCompositeArgs({
+        inputPath: badgePath,
+        size: badgeSize,
+        geometry: badgeGeom,
+      })
     );
   }
 
@@ -460,18 +460,11 @@ export function buildOutroMagickArgs({
 
   if (badgePath) {
     args.push(
-      "(",
-      badgePath,
-      "-resize",
-      "220x220",
-      ")",
-      "-gravity",
-      "north",
-      "-geometry",
-      "+0+430",
-      "-compose",
-      "Over",
-      "-composite"
+      ...circularCompositeArgs({
+        inputPath: badgePath,
+        size: 220,
+        geometry: "+0+430",
+      })
     );
   }
 
@@ -1272,6 +1265,9 @@ export async function uploadMp4ToBlossom({
   if (!secretKey) {
     throw new Error("NOSTR_ISSUER_NSEC is required for --upload");
   }
+  if (!isSafeHttpsUrl(endpoint)) {
+    throw new Error(`refusing to upload to invalid Blossom endpoint: ${endpoint}`);
+  }
   const bytes = readFileSync(filePath);
   const fileSha256 = sha256(bytes).toString("hex");
   const uploadUrl = new URL("/upload", endpoint).toString();
@@ -1325,6 +1321,9 @@ export async function writebackReelMp4Url({
 }) {
   if (!adminToken) {
     throw new Error("ADMIN_TOKEN is required for --writeback");
+  }
+  if (!isSafeHttpsUrl(badgesBase)) {
+    throw new Error(`refusing to write back to invalid badgesBase: ${badgesBase}`);
   }
   if (!isSafeHttpsUrl(reelMp4Url)) {
     throw new Error(`refusing to write back invalid reel_mp4_url: ${reelMp4Url}`);

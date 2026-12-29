@@ -24,6 +24,8 @@ import {
   sanitizeMagickText,
   schnorrSignHex,
   schnorrVerifyHex,
+  uploadMp4ToBlossom,
+  writebackReelMp4Url,
 } from "../scripts/render-highlight-reel.mjs";
 
 const REPO_ROOT = resolve(new URL("..", import.meta.url).pathname);
@@ -67,9 +69,13 @@ test("buildIntroMagickArgs builds 1080x1920 Divine card with circular avatar and
   );
   assert.ok(
     args.some((arg) => arg.includes("circle")),
-    "must apply circular alpha mask to avatar"
+    "must apply circular alpha mask to avatar and badge"
   );
-  assert.ok(args.includes("CopyOpacity"), "must use CopyOpacity for circular mask");
+  assert.ok(
+    args.filter((arg) => arg === "DstIn").length === 2,
+    "must use portable DstIn circular masks for both avatar and badge"
+  );
+  assert.ok(!args.includes("CopyOpacity"), "must not use CopyOpacity");
   assert.ok(args.includes("/tmp/badge.png"), "must composite badge artwork");
   assert.ok(
     args.includes("\\@improvisingnate.divine.video"),
@@ -90,7 +96,7 @@ test("buildIntroMagickArgs works without optional avatarPath or badgePath", () =
   });
 
   assert.ok(args.includes("1080x1920"));
-  assert.ok(!args.includes("CopyOpacity"));
+  assert.ok(!args.includes("DstIn"));
   assert.equal(args.at(-1), "/tmp/intro-minimal.png");
 });
 
@@ -292,6 +298,39 @@ test("render-highlight-reels workflow is scheduled, dispatchable, installs ffmpe
   assert.match(workflow, /NOSTR_ISSUER_NSEC/);
   assert.match(workflow, /ADMIN_TOKEN/);
   assert.match(workflow, /steps\.secrets\.outputs\.configured == 'true'/);
+  assert.doesNotMatch(workflow, /badges_base:/, "workflow must not accept freeform badges_base input");
+  assert.match(workflow, /BADGES_BASE:\s*https:\/\/badges\.divine\.video/);
+});
+
+test("uploadMp4ToBlossom and writebackReelMp4Url reject non-HTTPS and unsafe endpoints before sending credentials", async () => {
+  const validSk = "0000000000000000000000000000000000000000000000000000000000000003";
+  for (const badEndpoint of [
+    "http://media.divine.video",
+    "https://user:pass@media.divine.video",
+    "javascript:alert(1)",
+    "not a url",
+  ]) {
+    await assert.rejects(
+      () =>
+        uploadMp4ToBlossom({
+          filePath: join(REPO_ROOT, "assets/avatar.png"),
+          secretKey: validSk,
+          endpoint: badEndpoint,
+        }),
+      /invalid Blossom endpoint/
+    );
+    await assert.rejects(
+      () =>
+        writebackReelMp4Url({
+          badgesBase: badEndpoint,
+          awardSlug: "diviner_of_the_day",
+          periodKey: "2026-12-27",
+          reelMp4Url: "https://media.divine.video/abc.mp4",
+          adminToken: "secret-token",
+        }),
+      /invalid badgesBase/
+    );
+  }
 });
 
 test(
@@ -348,20 +387,23 @@ test(
         audioClip,
       ], { stdio: "pipe" });
 
-      // Synthetic local avatar PNG
+      // Synthetic local avatar PNG: bright yellow corners (#FFF140) with pink
+      // center circle (#FF7FAF) so pixel checks verify both avatar circular
+      // masking and that the badge corner does not notch the avatar.
       execFileSync(magickBin, [
         "-size",
         "256x256",
         "xc:#FFF140",
         "-fill",
-        "#07241B",
+        "#FF7FAF",
         "-draw",
-        "circle 128,128 128,32",
+        "circle 128,128 128,24",
         "-depth",
         "8",
         avatarPng,
       ], { stdio: "pipe" });
 
+      const renderWorkDir = join(workDir, "render-work");
       renderReelFromLocalClips({
         spec: {
           awardTitle: "Diviner of the Year 2026",
@@ -374,8 +416,36 @@ test(
         avatarPath: avatarPng,
         badgePath: join(REPO_ROOT, "assets/badges/diviner-of-the-year-2026.png"),
         outputPath: outputMp4,
-        workDir: join(workDir, "render-work"),
+        workDir: renderWorkDir,
       });
+
+      // Verify circular masking on rendered intro.png pixels:
+      // 1) (430, 500) is top-left corner of the 220x220 avatar bounding box -> must be background #07241B, not #FFF140.
+      // 2) (611, 585) is top-left corner of the 148x148 badge bounding box overlapping the avatar -> must show avatar pink #FF7FAF, not a square badge notch.
+      // 3) (758, 585) is top-right corner of the 148x148 badge bounding box over background -> must be background #07241B.
+      const introPng = join(renderWorkDir, "intro.png");
+      const probePixel = (x, y) =>
+        execFileSync(
+          magickBin,
+          [introPng, "-format", `%[hex:u.p{${x},${y}}]`, "info:"],
+          { encoding: "utf8" }
+        ).trim().slice(0, 6).toUpperCase();
+
+      assert.equal(
+        probePixel(430, 500),
+        "07241B",
+        "avatar bounding-box corner must be masked to background #07241B"
+      );
+      assert.equal(
+        probePixel(611, 585),
+        "FF7FAF",
+        "badge bounding-box corner overlapping avatar must be masked so avatar pink shows through"
+      );
+      assert.equal(
+        probePixel(758, 585),
+        "07241B",
+        "badge bounding-box outer corner must be masked to background #07241B"
+      );
 
       assert.ok(existsSync(outputMp4), "output MP4 must be written");
       assert.ok(statSync(outputMp4).size > 10_000, "output MP4 must be non-trivial");
