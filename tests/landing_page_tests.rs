@@ -539,6 +539,36 @@ fn classify_public_route_matches_highlight_reel_routes() {
             "expected None from parse_award_reel_path for {invalid}"
         );
     }
+
+    assert_eq!(
+        classify_public_route("/app/views/reel.js"),
+        PublicRouteMatch::AppAsset(PublicAppAsset::ViewsReelJs)
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_day/2026-12-26"),
+        PublicRouteMatch::AwardReelApi
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_week/2026-W51"),
+        PublicRouteMatch::AwardReelApi
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_month/2026-11"),
+        PublicRouteMatch::AwardReelApi
+    );
+    for invalid_api in [
+        "/api/reels/unknown/2026-12-26",
+        "/api/reels/2026/1",
+        "/api/reels/diviner_of_the_day/",
+        "/api/reels/diviner_of_the_day/..",
+        "/api/reels/diviner_of_the_day/2026-12-26/extra",
+    ] {
+        assert_eq!(
+            classify_public_route(invalid_api),
+            PublicRouteMatch::NotFound,
+            "expected NotFound for {invalid_api}"
+        );
+    }
 }
 
 fn completed_winner_run(slug: &str, period_key: &str, pubkey: &str, name: &str) -> AwardRun {
@@ -608,6 +638,9 @@ impl AwardRepository for StubRunsRepo {
             .get(award_slug)
             .and_then(|runs| runs.iter().find(|run| run.period_key == period_key))
             .cloned())
+    }
+    async fn record_reel_mp4_url(&self, _: &str, _: &str, _: &str) -> Result<bool, AppError> {
+        unimplemented!()
     }
     async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
         unimplemented!()

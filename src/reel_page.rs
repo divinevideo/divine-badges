@@ -34,6 +34,38 @@ pub struct HighlightReelView {
     pub preview: bool,
 }
 
+pub fn validate_reel_mp4_url(value: &str) -> Result<String, AppError> {
+    if value.is_empty() {
+        return Err(AppError::Config("reel_mp4_url must not be empty".into()));
+    }
+    if value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(AppError::Config(
+            "reel_mp4_url must not contain whitespace or control characters".into(),
+        ));
+    }
+    let parsed = Url::parse(value)
+        .map_err(|err| AppError::Config(format!("invalid reel_mp4_url: {err}")))?;
+    if parsed.scheme() != "https" {
+        return Err(AppError::Config("reel_mp4_url must use https://".into()));
+    }
+    if parsed.host_str().is_none() {
+        return Err(AppError::Config("reel_mp4_url must include a host".into()));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(AppError::Config(
+            "reel_mp4_url must not include credentials".into(),
+        ));
+    }
+    Ok(value.to_string())
+}
+
+pub fn showcase_2026_reel_is_public(snapshot: &Showcase2026Snapshot, now: DateTime<Utc>) -> bool {
+    snapshot.is_public_at(now)
+}
+
 pub async fn build_award_reel_view<R: AwardRepository, V: PeriodTopVideosClient>(
     repository: &R,
     videos: &V,

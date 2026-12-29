@@ -21,6 +21,7 @@ pub enum PublicAppAsset {
     ViewsNewJs,
     ViewsNewTextFieldsJs,
     ViewsProfileJs,
+    ViewsReelJs,
     ViewsRelaysJs,
 }
 
@@ -42,6 +43,7 @@ pub enum PublicRouteMatch {
     Showcase2026Preview,
     Showcase2026ReelPage(u8),
     AwardReelPage,
+    AwardReelApi,
     BadgeArtworkYear2026,
     BadgeArtworkTop10_2026,
     PreviewBadgeArtworkYear2026,
@@ -51,8 +53,7 @@ pub enum PublicRouteMatch {
     NotFound,
 }
 
-pub fn parse_award_reel_path(path: &str) -> Option<(&str, &str)> {
-    let rest = path.strip_prefix("/reel/")?;
+fn parse_award_slug_and_period(rest: &str) -> Option<(&str, &str)> {
     let (slug, period_key) = rest.split_once('/')?;
     if !matches!(
         slug,
@@ -72,6 +73,23 @@ pub fn parse_award_reel_path(path: &str) -> Option<(&str, &str)> {
     Some((slug, period_key))
 }
 
+pub fn parse_award_reel_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("/reel/")?;
+    parse_award_slug_and_period(rest)
+}
+
+pub fn parse_award_reel_api_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("/api/reels/")?;
+    parse_award_slug_and_period(rest)
+}
+
+pub fn parse_admin_award_reel_mp4_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path
+        .strip_prefix("/admin/awards/")?
+        .strip_suffix("/reel-mp4")?;
+    parse_award_slug_and_period(rest)
+}
+
 fn parse_showcase_2026_reel_rank(path: &str) -> Option<u8> {
     let rest = path.strip_prefix("/reel/2026/")?;
     if rest.is_empty() || rest.starts_with('0') || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -87,6 +105,9 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
     }
     if parse_award_reel_path(path).is_some() {
         return PublicRouteMatch::AwardReelPage;
+    }
+    if parse_award_reel_api_path(path).is_some() {
+        return PublicRouteMatch::AwardReelApi;
     }
     if path.starts_with("/p/") && path.len() > 3 {
         return PublicRouteMatch::ProfilePage;
@@ -147,6 +168,7 @@ pub fn classify_public_route(path: &str) -> PublicRouteMatch {
             PublicRouteMatch::AppAsset(PublicAppAsset::ViewsNewTextFieldsJs)
         }
         "/app/views/profile.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsProfileJs),
+        "/app/views/reel.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsReelJs),
         "/app/views/relays.js" => PublicRouteMatch::AppAsset(PublicAppAsset::ViewsRelaysJs),
         _ => PublicRouteMatch::NotFound,
     }

@@ -14,8 +14,10 @@ use divine_badges::landing_page::AwardVideoThumb;
 use divine_badges::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim};
 use divine_badges::nostr::SignedNostrEvent;
 use divine_badges::ports::{AwardRepository, PeriodTopVideosClient};
+use divine_badges::public_routes::{parse_admin_award_reel_mp4_path, parse_award_reel_api_path};
 use divine_badges::reel_page::{
-    build_award_reel_view, build_showcase_2026_reel_view, render_reel_page, HighlightReelView,
+    build_award_reel_view, build_showcase_2026_reel_view, render_reel_page,
+    showcase_2026_reel_is_public, validate_reel_mp4_url, HighlightReelView,
 };
 use divine_badges::showcase_2026::{embedded_showcase_2026, ShowcaseStatus};
 use futures::executor::block_on;
@@ -75,6 +77,9 @@ impl AwardRepository for StubReelRepo {
             .runs_by_key
             .get(&(award_slug.to_string(), period_key.to_string()))
             .cloned())
+    }
+    async fn record_reel_mp4_url(&self, _: &str, _: &str, _: &str) -> Result<bool, AppError> {
+        unimplemented!()
     }
     async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
         unimplemented!()
@@ -675,4 +680,122 @@ fn render_reel_page_emits_og_tags_download_button_and_escapes_hostile_copy() {
         daily_html.contains(r#"<meta property="og:image" content="https://divine.video/og.png">"#)
     );
     assert!(daily_html.contains("prefers-reduced-motion"));
+}
+
+#[test]
+fn reel_api_and_admin_mp4_path_parsers_extract_valid_slugs_and_reject_invalid_paths() {
+    assert_eq!(
+        parse_award_reel_api_path("/api/reels/diviner_of_the_day/2026-12-26"),
+        Some(("diviner_of_the_day", "2026-12-26"))
+    );
+    assert_eq!(
+        parse_award_reel_api_path("/api/reels/diviner_of_the_week/2026-W51"),
+        Some(("diviner_of_the_week", "2026-W51"))
+    );
+    assert_eq!(
+        parse_award_reel_api_path("/api/reels/diviner_of_the_month/2026-11"),
+        Some(("diviner_of_the_month", "2026-11"))
+    );
+    for bad_api in [
+        "/api/reels/unknown/2026-12-26",
+        "/api/reels/diviner_of_the_day/",
+        "/api/reels/diviner_of_the_day/..",
+        "/api/reels/diviner_of_the_day/2026-12-26/extra",
+        "/api/reels/diviner_of_the_day/2026_12_26",
+        "/reel/diviner_of_the_day/2026-12-26",
+    ] {
+        assert_eq!(
+            parse_award_reel_api_path(bad_api),
+            None,
+            "expected None for {bad_api}"
+        );
+    }
+
+    assert_eq!(
+        parse_admin_award_reel_mp4_path("/admin/awards/diviner_of_the_day/2026-12-26/reel-mp4"),
+        Some(("diviner_of_the_day", "2026-12-26"))
+    );
+    assert_eq!(
+        parse_admin_award_reel_mp4_path("/admin/awards/diviner_of_the_week/2026-W51/reel-mp4"),
+        Some(("diviner_of_the_week", "2026-W51"))
+    );
+    assert_eq!(
+        parse_admin_award_reel_mp4_path("/admin/awards/diviner_of_the_month/2026-11/reel-mp4"),
+        Some(("diviner_of_the_month", "2026-11"))
+    );
+    for bad_admin in [
+        "/admin/awards/unknown/2026-12-26/reel-mp4",
+        "/admin/awards/diviner_of_the_day//reel-mp4",
+        "/admin/awards/diviner_of_the_day/../reel-mp4",
+        "/admin/awards/diviner_of_the_day/2026-12-26",
+        "/admin/awards/diviner_of_the_day/2026-12-26/reel-mp4/extra",
+        "/admin/awards/diviner_of_the_day/a/b/reel-mp4",
+        "/admin/publish-profile",
+    ] {
+        assert_eq!(
+            parse_admin_award_reel_mp4_path(bad_admin),
+            None,
+            "expected None for {bad_admin}"
+        );
+    }
+}
+
+#[test]
+fn validate_reel_mp4_url_requires_strict_https_without_whitespace_or_credentials() {
+    assert_eq!(
+        validate_reel_mp4_url("https://media.divine.video/reels/2026-12-26.mp4").unwrap(),
+        "https://media.divine.video/reels/2026-12-26.mp4"
+    );
+    assert_eq!(
+        validate_reel_mp4_url("https://cdn.example.com/reel.mp4?v=1").unwrap(),
+        "https://cdn.example.com/reel.mp4?v=1"
+    );
+
+    for invalid in [
+        "",
+        "http://media.divine.video/reel.mp4",
+        "javascript:alert(1)",
+        "data:video/mp4;base64,AAAA",
+        "https://media.divine.video/reel with space.mp4",
+        " https://media.divine.video/reel.mp4",
+        "https://media.divine.video/reel.mp4 ",
+        "https://media.divine.video/reel\n.mp4",
+        "https://user:pass@media.divine.video/reel.mp4",
+        "https://user@media.divine.video/reel.mp4",
+        "https://",
+        "not-a-url",
+    ] {
+        assert!(
+            validate_reel_mp4_url(invalid).is_err(),
+            "expected error for {invalid:?}"
+        );
+    }
+}
+
+#[test]
+fn showcase_2026_reel_launch_gate_matches_snapshot_public_window() {
+    let mut snapshot = embedded_showcase_2026().expect("embedded 2026 snapshot should be valid");
+    let before_launch: DateTime<Utc> = "2026-12-31T10:59:59Z".parse().unwrap();
+    let at_launch: DateTime<Utc> = "2026-12-31T11:00:00Z".parse().unwrap();
+    let after_launch: DateTime<Utc> = "2027-01-01T00:00:00Z".parse().unwrap();
+
+    snapshot.status = ShowcaseStatus::Preview;
+    for now in [before_launch, at_launch, after_launch] {
+        assert!(!showcase_2026_reel_is_public(&snapshot, now));
+        assert_eq!(
+            showcase_2026_reel_is_public(&snapshot, now),
+            snapshot.is_public_at(now)
+        );
+    }
+
+    snapshot.status = ShowcaseStatus::Final;
+    assert!(!showcase_2026_reel_is_public(&snapshot, before_launch));
+    assert!(showcase_2026_reel_is_public(&snapshot, at_launch));
+    assert!(showcase_2026_reel_is_public(&snapshot, after_launch));
+    for now in [before_launch, at_launch, after_launch] {
+        assert_eq!(
+            showcase_2026_reel_is_public(&snapshot, now),
+            snapshot.is_public_at(now)
+        );
+    }
 }

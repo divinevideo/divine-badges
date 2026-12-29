@@ -172,6 +172,17 @@ impl<R: AwardRepository> AwardRepository for HistoricalAwardRepository<R> {
             .find(|run| run.period_key == period_key))
     }
 
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError> {
+        self.inner
+            .record_reel_mp4_url(award_slug, period_key, reel_mp4_url)
+            .await
+    }
+
     async fn mark_fetch_failed(
         &self,
         award_slug: &str,

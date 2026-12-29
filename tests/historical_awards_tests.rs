@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -129,7 +130,7 @@ fn merge_completed_runs_prefers_d1_over_historical_and_orders_descending() {
 }
 
 struct PeriodStubRepo {
-    runs: HashMap<(String, String), AwardRun>,
+    runs: Mutex<HashMap<(String, String), AwardRun>>,
 }
 
 #[async_trait(?Send)]
@@ -177,8 +178,23 @@ impl AwardRepository for PeriodStubRepo {
     ) -> Result<Option<AwardRun>, AppError> {
         Ok(self
             .runs
+            .lock()
+            .unwrap()
             .get(&(award_slug.to_string(), period_key.to_string()))
             .cloned())
+    }
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError> {
+        let mut runs = self.runs.lock().unwrap();
+        if let Some(run) = runs.get_mut(&(award_slug.to_string(), period_key.to_string())) {
+            run.reel_mp4_url = Some(reel_mp4_url.to_string());
+            return Ok(true);
+        }
+        Ok(false)
     }
     async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
         unimplemented!()
@@ -273,7 +289,9 @@ fn historical_repository_load_completed_run_for_period_prefers_d1_and_falls_back
         ("diviner_of_the_month".to_string(), "2026-03".to_string()),
         d1_march,
     );
-    let repo = HistoricalAwardRepository::new(PeriodStubRepo { runs });
+    let repo = HistoricalAwardRepository::new(PeriodStubRepo {
+        runs: Mutex::new(runs),
+    });
 
     let d1_hit = block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2026-03"))
         .expect("d1 lookup")
@@ -301,4 +319,28 @@ fn historical_repository_load_completed_run_for_period_prefers_d1_and_falls_back
     let unknown_slug = block_on(repo.load_completed_run_for_period("unknown", "2025-11"))
         .expect("unknown slug lookup");
     assert_eq!(unknown_slug, None);
+
+    let updated = block_on(repo.record_reel_mp4_url(
+        "diviner_of_the_month",
+        "2026-03",
+        "https://media.divine.video/reels/2026-03-v2.mp4",
+    ))
+    .expect("record_reel_mp4_url should succeed");
+    assert!(updated);
+    let updated_hit =
+        block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2026-03"))
+            .expect("d1 lookup after write")
+            .expect("expected updated d1 row");
+    assert_eq!(
+        updated_hit.reel_mp4_url.as_deref(),
+        Some("https://media.divine.video/reels/2026-03-v2.mp4")
+    );
+
+    let missing_update = block_on(repo.record_reel_mp4_url(
+        "diviner_of_the_month",
+        "2025-11",
+        "https://media.divine.video/reels/2025-11.mp4",
+    ))
+    .expect("record_reel_mp4_url on archive-only period");
+    assert!(!missing_update);
 }

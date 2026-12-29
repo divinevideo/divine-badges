@@ -6,7 +6,7 @@ use divine_badges::repository::{
     mark_awarded_sql, mark_completed_sql, mark_definition_failed_sql, mark_discord_pending_sql,
     mark_fetch_failed_sql, mark_preparation_failed_sql, mark_skipped_inactive_sql,
     recent_completed_runs_sql, save_badge_definition_sql, upsert_award_run_sql, AwardRunSqlValue,
-    SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
+    SELECT_COMPLETED_RUN_BY_PERIOD_SQL, UPDATE_AWARD_REEL_MP4_URL_SQL,
 };
 use divine_badges::state::AwardRunStatus;
 
@@ -92,6 +92,11 @@ fn award_reel_mp4_url_migration_and_period_query_select_reel_mp4_url() {
     assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("WHERE award_slug = ?1"));
     assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("period_key = ?2"));
     assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("status = 'completed'"));
+
+    assert_eq!(
+        UPDATE_AWARD_REEL_MP4_URL_SQL,
+        "UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'"
+    );
 }
 
 #[test]

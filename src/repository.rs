@@ -27,6 +27,8 @@ pub fn recent_completed_runs_sql() -> &'static str {
 
 pub const SELECT_COMPLETED_RUN_BY_PERIOD_SQL: &str = "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'";
 
+pub const UPDATE_AWARD_REEL_MP4_URL_SQL: &str = "UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'";
+
 pub fn award_run_by_key_sql() -> &'static str {
     "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2"
 }
@@ -546,6 +548,34 @@ mod d1_repository {
             let row: Option<StoredAwardRun> =
                 statement.first(None).await.map_err(repository_error)?;
             row.map(TryInto::try_into).transpose()
+        }
+
+        async fn record_reel_mp4_url(
+            &self,
+            award_slug: &str,
+            period_key: &str,
+            reel_mp4_url: &str,
+        ) -> Result<bool, AppError> {
+            let now = now_string();
+            let result = self
+                .db
+                .prepare(crate::repository::UPDATE_AWARD_REEL_MP4_URL_SQL)
+                .bind(&[
+                    JsValue::from_str(reel_mp4_url),
+                    JsValue::from_str(&now),
+                    JsValue::from_str(award_slug),
+                    JsValue::from_str(period_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let changes = result
+                .meta()
+                .map_err(repository_error)?
+                .and_then(|meta| meta.changes)
+                .unwrap_or(0);
+            Ok(result.success() && changes > 0)
         }
 
         async fn mark_fetch_failed(
