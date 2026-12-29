@@ -216,3 +216,50 @@ fn preview_route_is_strictly_noindex_omits_social_cards_and_uses_preview_artwork
     assert!(ROBOTS_TXT_BODY.contains("Disallow: /2026-preview"));
     assert!(ROBOTS_TXT_BODY.contains("Disallow: /badges/preview/"));
 }
+
+#[test]
+fn renders_share_reel_links_on_spotlight_top_10_cards_and_playable_reels() {
+    let snapshot = embedded_showcase_2026().expect("embedded 2026 snapshot should be valid");
+    let html =
+        render_showcase_2026_page(&snapshot, Some(TEST_ISSUER_PUBKEY), TEST_CREATOR_BASE_URL);
+
+    assert!(
+        html.contains(r#"<a class="btn btn--outline" href="/reel/2026/1">Share reel →</a>"#),
+        "expected #1 spotlight Share reel button"
+    );
+    for rank in 1..=10 {
+        let card_link =
+            format!(r#"<a class="profile-link" href="/reel/2026/{rank}">Share reel →</a>"#);
+        assert!(
+            html.contains(&card_link),
+            "expected Top 10 card Share reel link for rank #{rank}"
+        );
+    }
+    assert!(
+        html.contains(r#"data-reel-url="/reel/2026/1""#),
+        "expected playable #1 reel cards to expose data-reel-url"
+    );
+    assert!(
+        html.contains(r#"data-reel-url="/reel/2026/10""#),
+        "expected playable #10 reel cards to expose data-reel-url"
+    );
+
+    let mut non_playable = snapshot.clone();
+    for entry in &mut non_playable.entries {
+        if let Some(video) = entry.top_video.as_mut() {
+            video.media_url.clear();
+        }
+        for video in &mut entry.top_videos {
+            video.media_url.clear();
+        }
+    }
+    let non_playable_html = render_showcase_2026_page(
+        &non_playable,
+        Some(TEST_ISSUER_PUBKEY),
+        TEST_CREATOR_BASE_URL,
+    );
+    assert!(
+        !non_playable_html.contains("data-reel-url="),
+        "non-playable reel cards must omit data-reel-url"
+    );
+}

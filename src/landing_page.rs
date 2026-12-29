@@ -446,7 +446,7 @@ fn render_section(section: &AwardHistorySection) -> String {
             .entries
             .iter()
             .enumerate()
-            .map(|(index, entry)| render_entry(entry, index))
+            .map(|(index, entry)| render_entry(entry, index, section.slug))
             .collect::<Vec<_>>()
             .join("")
     };
@@ -483,7 +483,7 @@ fn render_section(section: &AwardHistorySection) -> String {
     )
 }
 
-fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
+fn render_entry(entry: &AwardHistoryEntry, rank: usize, award_slug: &str) -> String {
     let media = match entry.winner_picture.as_deref() {
         Some(picture) if is_safe_https_url(picture) => format!(
             r#"<div class="badge"><img src="{src}" alt="" loading="lazy"></div>"#,
@@ -502,7 +502,7 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
     };
 
     let rank_class = if rank == 0 { " winner--first" } else { "" };
-    let thumbs = render_entry_thumbs(entry);
+    let thumbs = render_entry_thumbs(entry, award_slug);
     let thumbs_class = if thumbs.is_empty() {
         ""
     } else {
@@ -519,8 +519,17 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
         escape_html(&entry.period_key)
     };
 
+    let reel_link = award_reel_path(award_slug, &entry.period_key)
+        .map(|href| {
+            format!(
+                r#"<a class="reel-pill-link" href="{href}">Share reel →</a>"#,
+                href = escape_html(&href),
+            )
+        })
+        .unwrap_or_default();
+
     format!(
-        r#"<li class="winner{rank_class}{thumbs_class}"><div class="winner-id">{media}<div class="body">{stamp}<span class="period">{period_label}</span><a class="name" href="{url}">{name}</a></div></div>{thumbs}</li>"#,
+        r#"<li class="winner{rank_class}{thumbs_class}"><div class="winner-id">{media}<div class="body">{stamp}<span class="period">{period_label}</span><a class="name" href="{url}">{name}</a>{reel_link}</div></div>{thumbs}</li>"#,
         rank_class = rank_class,
         thumbs_class = thumbs_class,
         media = media,
@@ -528,11 +537,13 @@ fn render_entry(entry: &AwardHistoryEntry, rank: usize) -> String {
         period_label = period_label,
         url = escape_html(&entry.profile_url),
         name = escape_html(&entry.winner_name),
+        reel_link = reel_link,
         thumbs = thumbs,
     )
 }
 
-fn render_entry_thumbs(entry: &AwardHistoryEntry) -> String {
+fn render_entry_thumbs(entry: &AwardHistoryEntry, award_slug: &str) -> String {
+    let reel_url = award_reel_path(award_slug, &entry.period_key);
     let cards: Vec<String> = entry
         .top_videos
         .iter()
@@ -556,15 +567,22 @@ fn render_entry_thumbs(entry: &AwardHistoryEntry) -> String {
                 )
             };
             let media_attrs = match video.media_url.as_deref() {
-                Some(media_url) if is_safe_https_url(media_url) => format!(
-                    r#" data-media-url="{media}" data-thumb-url="{thumb}" data-video-title="{title}" data-creator-name="{creator}" data-creator-url="{creator_url}" data-period-key="{period}""#,
-                    media = escape_html(media_url),
-                    thumb = escape_html(&video.thumbnail),
-                    title = escape_html(trimmed_title),
-                    creator = escape_html(&entry.winner_name),
-                    creator_url = escape_html(&entry.profile_url),
-                    period = escape_html(&entry.period_key),
-                ),
+                Some(media_url) if is_safe_https_url(media_url) => {
+                    let reel_attr = reel_url
+                        .as_deref()
+                        .map(|href| format!(r#" data-reel-url="{}""#, escape_html(href)))
+                        .unwrap_or_default();
+                    format!(
+                        r#" data-media-url="{media}" data-thumb-url="{thumb}" data-video-title="{title}" data-creator-name="{creator}" data-creator-url="{creator_url}" data-period-key="{period}"{reel_attr}"#,
+                        media = escape_html(media_url),
+                        thumb = escape_html(&video.thumbnail),
+                        title = escape_html(trimmed_title),
+                        creator = escape_html(&entry.winner_name),
+                        creator_url = escape_html(&entry.profile_url),
+                        period = escape_html(&entry.period_key),
+                        reel_attr = reel_attr,
+                    )
+                }
                 _ => String::new(),
             };
             format!(
@@ -587,6 +605,22 @@ fn render_entry_thumbs(entry: &AwardHistoryEntry) -> String {
         period = escape_html(&entry.period_key),
         cards = cards.join(""),
     )
+}
+
+fn is_safe_reel_segment(value: &str) -> bool {
+    !value.is_empty()
+        && !value.contains("..")
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+fn award_reel_path(award_slug: &str, period_key: &str) -> Option<String> {
+    if is_safe_reel_segment(award_slug) && is_safe_reel_segment(period_key) {
+        Some(format!("/reel/{award_slug}/{period_key}"))
+    } else {
+        None
+    }
 }
 
 fn is_safe_https_url(value: &str) -> bool {
@@ -726,6 +760,8 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .winner .period{font-family:'Inter',sans-serif;font-weight:500;font-size:.82rem;color:var(--dark);opacity:.65;font-variant-numeric:tabular-nums;letter-spacing:0}
 .winner .name{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(1.4rem,2vw,1.95rem);color:var(--dark);line-height:1.05;overflow-wrap:anywhere;transition:color .15s}
 .winner .name:hover{color:var(--dark);text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--pink);text-underline-offset:4px}
+.reel-pill-link{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:4px 11px;border-radius:999px;border:1.5px solid var(--dark);background:rgba(7,36,27,.07);color:var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:700;font-size:.78rem;line-height:1.2;transition:background .15s,color .15s,transform .15s}
+.reel-pill-link:hover{background:var(--dark);color:var(--mint);transform:translate(-1px,-1px)}
 .winner--empty{padding:36px;text-align:left;font-family:'Bricolage Grotesque',sans-serif;font-weight:600;font-size:1.15rem;color:var(--mint);background:transparent;border:2px dashed rgba(208,251,203,.38);box-shadow:none;grid-template-columns:1fr}
 .winner--empty:hover{transform:none;box-shadow:none}
 .howto{padding:clamp(44px,7vw,96px) 0;border-top:2px solid rgba(208,251,203,.14);position:relative}
@@ -765,6 +801,9 @@ body.modal-open{overflow:hidden}
 .video-modal-nav--next{right:10px}
 .video-modal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .video-modal-title{font-size:.95rem;font-weight:600;color:var(--off);min-width:0;flex:1 1 200px}
+.video-modal-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.video-modal-reel{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--mint);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--pink);transition:transform .15s}
+.video-modal-reel:hover{transform:translate(-1px,-1px)}
 .video-modal-open{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--green);transition:transform .15s}
 .video-modal-open:hover{transform:translate(-1px,-1px)}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -785,7 +824,7 @@ body.modal-open{overflow:hidden}
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card,.load-more-btn{animation:none;transition:none}
-  .winner:hover,.showcase-callout:hover,.thumb-card:hover,.load-more-btn:hover:not(:disabled){transform:none}
+  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card,.load-more-btn,.reel-pill-link,.video-modal-reel,.video-modal-open{animation:none;transition:none}
+  .winner:hover,.showcase-callout:hover,.thumb-card:hover,.load-more-btn:hover:not(:disabled),.reel-pill-link:hover,.video-modal-reel:hover,.video-modal-open:hover{transform:none}
 }"#
 }

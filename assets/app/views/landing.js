@@ -38,6 +38,37 @@ export function isSafeHttpUrl(value) {
   }
 }
 
+export function isSafeReelUrl(value) {
+  if (typeof value !== "string" || !value || value !== value.trim()) {
+    return false;
+  }
+  if (/[\u0000-\u001F\u007F\s]/.test(value)) {
+    return false;
+  }
+  if (value.startsWith("/")) {
+    if (
+      value.startsWith("//") ||
+      value.startsWith("/\\") ||
+      value.includes("\\") ||
+      value.includes("..")
+    ) {
+      return false;
+    }
+    return /^\/reel\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(value);
+  }
+  return isSafeHttpUrl(value);
+}
+
+function buildAwardReelPath(awardSlug, periodKey) {
+  const slug = typeof awardSlug === "string" ? awardSlug.trim() : "";
+  const period = typeof periodKey === "string" ? periodKey.trim() : "";
+  if (!slug || !period) {
+    return "";
+  }
+  const candidate = `/reel/${slug}/${period}`;
+  return isSafeReelUrl(candidate) ? candidate : "";
+}
+
 export function initials(name) {
   if (typeof name !== "string") {
     return "?";
@@ -55,8 +86,9 @@ export function formatPeriodLabel(periodKey, winCount) {
   return Number(winCount) > 1 ? `${key} · ${Number(winCount)} wins` : key;
 }
 
-export function buildWinnerElement(doc, entry) {
+export function buildWinnerElement(doc, entry, awardSlug = "") {
   const li = doc.createElement("li");
+  const reelUrl = buildAwardReelPath(awardSlug, entry.period_key);
   const validVideos = Array.isArray(entry.top_videos)
     ? entry.top_videos
         .slice(0, 3)
@@ -105,6 +137,14 @@ export function buildWinnerElement(doc, entry) {
   nameLink.textContent = String(entry.winner_name || "");
   body.appendChild(nameLink);
 
+  if (reelUrl) {
+    const reelLink = doc.createElement("a");
+    reelLink.className = "reel-pill-link";
+    reelLink.setAttribute("href", reelUrl);
+    reelLink.textContent = "Share reel →";
+    body.appendChild(reelLink);
+  }
+
   winnerId.appendChild(body);
   li.appendChild(winnerId);
 
@@ -137,6 +177,9 @@ export function buildWinnerElement(doc, entry) {
           card.setAttribute("data-creator-url", entry.profile_url);
         }
         card.setAttribute("data-period-key", String(entry.period_key || ""));
+        if (reelUrl) {
+          card.setAttribute("data-reel-url", reelUrl);
+        }
       }
 
       const img = doc.createElement("img");
@@ -181,10 +224,12 @@ export function extractVideoItem(card) {
   const thumbUrl = card.getAttribute("data-thumb-url") || "";
   const watchUrl = card.getAttribute("href") || "";
   const creatorUrl = card.getAttribute("data-creator-url") || "";
+  const reelUrl = card.getAttribute("data-reel-url") || "";
   return {
     mediaUrl,
     thumbUrl: isSafeHttpsUrl(thumbUrl) ? thumbUrl : "",
     watchUrl: isSafeHttpUrl(watchUrl) ? watchUrl : "",
+    reelUrl: isSafeReelUrl(reelUrl) ? reelUrl : "",
     title: card.getAttribute("data-video-title") || "",
     creatorName: card.getAttribute("data-creator-name") || "",
     creatorUrl: isSafeHttpUrl(creatorUrl) ? creatorUrl : "",
@@ -312,12 +357,22 @@ export function openVideoModal(doc, playlist, startIndex = 0, triggerEl = null) 
   titleEl.className = "video-modal-title";
   foot.appendChild(titleEl);
 
+  const actions = doc.createElement("div");
+  actions.className = "video-modal-actions";
+
+  const reelLink = doc.createElement("a");
+  reelLink.className = "video-modal-reel";
+  reelLink.textContent = "Share reel →";
+  actions.appendChild(reelLink);
+
   const openLink = doc.createElement("a");
   openLink.className = "video-modal-open";
   openLink.setAttribute("target", "_blank");
   openLink.setAttribute("rel", "noopener noreferrer");
   openLink.textContent = "Open on divine.video ↗";
-  foot.appendChild(openLink);
+  actions.appendChild(openLink);
+
+  foot.appendChild(actions);
 
   dialog.appendChild(foot);
   overlay.appendChild(dialog);
@@ -338,10 +393,23 @@ export function openVideoModal(doc, playlist, startIndex = 0, triggerEl = null) 
       playlist.length > 1 ? `${currentIndex + 1} / ${playlist.length}` : "";
 
     titleEl.textContent = item.title || "Watch loop";
+    const safeReelUrl = isSafeReelUrl(item.reelUrl) ? item.reelUrl : "";
+    if (safeReelUrl) {
+      reelLink.setAttribute("href", safeReelUrl);
+      reelLink.style && (reelLink.style.display = "");
+    } else {
+      if (reelLink.removeAttribute) {
+        reelLink.removeAttribute("href");
+      }
+      reelLink.style && (reelLink.style.display = "none");
+    }
     if (item.watchUrl) {
       openLink.setAttribute("href", item.watchUrl);
       openLink.style && (openLink.style.display = "");
     } else {
+      if (openLink.removeAttribute) {
+        openLink.removeAttribute("href");
+      }
       openLink.style && (openLink.style.display = "none");
     }
 
@@ -495,7 +563,7 @@ export async function loadMoreForButton(button, doc, fetchImpl, pageSize = 6) {
     const payload = await response.json();
     const entries = Array.isArray(payload.entries) ? payload.entries : [];
     for (const entry of entries) {
-      list.appendChild(buildWinnerElement(doc, entry));
+      list.appendChild(buildWinnerElement(doc, entry, slug));
     }
 
     const total = Number(payload.total_unique) || offset + entries.length;

@@ -208,6 +208,108 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
 }
 
 #[test]
+fn landing_page_renders_share_reel_links_and_video_modal_reel_urls() {
+    let html = render_page(&LandingPageView {
+        sections: vec![
+            AwardHistorySection {
+                slug: "diviner_of_the_day",
+                title: "Diviner of the Day",
+                description: "Daily winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-04-12".into(),
+                    winner_name: "rabble".into(),
+                    winner_picture: None,
+                    profile_url: "https://rabble.divine.video".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+            AwardHistorySection {
+                slug: "diviner_of_the_week",
+                title: "Diviner of the Week",
+                description: "Weekly winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-W51".into(),
+                    winner_name: "imrdaviis".into(),
+                    winner_picture: Some("https://media.divine.video/avatar.png".into()),
+                    profile_url: "https://imrdaviis.divine.video".into(),
+                    win_count: 1,
+                    top_videos: vec![
+                        AwardVideoThumb {
+                            title: "Playable loop".into(),
+                            thumbnail: "https://media.divine.video/thumb1.png".into(),
+                            video_url: "https://divine.video/video/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                            media_url: Some("https://media.divine.video/clip1.mp4".into()),
+                        },
+                        AwardVideoThumb {
+                            title: "Thumbnail only".into(),
+                            thumbnail: "https://media.divine.video/thumb2.png".into(),
+                            video_url: "https://divine.video/video/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                            media_url: None,
+                        },
+                    ],
+                }],
+            },
+            AwardHistorySection {
+                slug: "",
+                title: "Custom",
+                description: "No slug.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-04-12".into(),
+                    winner_name: "no-slug-winner".into(),
+                    winner_picture: None,
+                    profile_url: "https://divine.video/example".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+            AwardHistorySection {
+                slug: "diviner_of_the_month",
+                title: "Diviner of the Month",
+                description: "Monthly winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "../evil".into(),
+                    winner_name: "hostile".into(),
+                    winner_picture: None,
+                    profile_url: "https://divine.video/example".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+        ],
+    });
+
+    assert!(html.contains(
+        r#"<a class="reel-pill-link" href="/reel/diviner_of_the_day/2026-04-12">Share reel →</a>"#
+    ));
+    assert!(html.contains(
+        r#"<a class="reel-pill-link" href="/reel/diviner_of_the_week/2026-W51">Share reel →</a>"#
+    ));
+    assert_eq!(
+        html.matches(r#"class="reel-pill-link""#).count(),
+        2,
+        "empty slug and unsafe period_key entries must omit Share reel links"
+    );
+    assert!(html.contains(r#"data-reel-url="/reel/diviner_of_the_week/2026-W51""#));
+    assert_eq!(
+        html.matches(r#"data-reel-url="/reel/diviner_of_the_week/2026-W51""#)
+            .count(),
+        1,
+        "only playable thumb cards with safe media_url should emit data-reel-url"
+    );
+    assert!(!html.contains("/reel//"));
+    assert!(!html.contains("/reel/diviner_of_the_month/"));
+}
+
+#[test]
 fn period_top_videos_url_and_parser_scope_by_author_window_and_engagement() {
     let winner = "03c49dd3d68fdd15fc0bc7dff669d652af313408bfd6dde10daf27b02f54eb50";
     let other_creator = "5ab67f7d7fed4f781008c0ec0d26c8113f9fb46094a8346246c70c75e75db9fb";
