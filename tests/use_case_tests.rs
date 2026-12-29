@@ -239,6 +239,36 @@ impl AwardRepository for FakeRepo {
         Ok(runs)
     }
 
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        Ok(self
+            .runs
+            .borrow()
+            .get(&(award_slug.to_string(), period_key.to_string()))
+            .filter(|run| run.status == AwardRunStatus::Completed)
+            .cloned())
+    }
+
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError> {
+        let mut runs = self.runs.borrow_mut();
+        let Some(run) = runs.get_mut(&(award_slug.to_string(), period_key.to_string())) else {
+            return Ok(false);
+        };
+        if run.status != AwardRunStatus::Completed {
+            return Ok(false);
+        }
+        run.reel_mp4_url = Some(reel_mp4_url.to_string());
+        Ok(true)
+    }
+
     async fn mark_fetch_failed(
         &self,
         slug: &str,

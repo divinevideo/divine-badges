@@ -1,13 +1,20 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use divine_badges::eligibility::is_diviner_award_excluded_creator;
+use divine_badges::error::AppError;
 use divine_badges::historical_awards::{
     embedded_historical_awards, historical_runs_for_slug, merge_completed_runs,
-    HistoricalAwardEntry,
+    HistoricalAwardEntry, HistoricalAwardRepository,
 };
-use divine_badges::models::AwardRun;
+use divine_badges::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClaim};
+use divine_badges::nostr::SignedNostrEvent;
 use divine_badges::period::period_bounds_for_key;
+use divine_badges::ports::AwardRepository;
 use divine_badges::showcase_2026::DIVINE_HQ_PUBKEY;
+use futures::executor::block_on;
 use url::Url;
 
 fn validate_entries(slug: &str, entries: &[HistoricalAwardEntry], min_key: &str, max_key: &str) {
@@ -120,4 +127,220 @@ fn merge_completed_runs_prefers_d1_over_historical_and_orders_descending() {
         Some("d1-override-march"),
         "D1 row must win over historical archive for the same period_key"
     );
+}
+
+struct PeriodStubRepo {
+    runs: Mutex<HashMap<(String, String), AwardRun>>,
+}
+
+#[async_trait(?Send)]
+impl AwardRepository for PeriodStubRepo {
+    async fn insert_badge_definition_seed(
+        &self,
+        _: &BadgeDefinitionRecord,
+    ) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn load_badge_definition(
+        &self,
+        _: &str,
+    ) -> Result<Option<BadgeDefinitionRecord>, AppError> {
+        unimplemented!()
+    }
+    async fn save_badge_definition(&self, _: &BadgeDefinitionRecord) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn upsert_award_run(&self, _: AwardRun) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_winner(&self, _: &AwardRun) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_prepared_award(
+        &self,
+        _: &str,
+        _: &str,
+        _: &SignedNostrEvent,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn load_recent_completed_runs(
+        &self,
+        _: &str,
+        _: usize,
+    ) -> Result<Vec<AwardRun>, AppError> {
+        unimplemented!()
+    }
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        Ok(self
+            .runs
+            .lock()
+            .unwrap()
+            .get(&(award_slug.to_string(), period_key.to_string()))
+            .cloned())
+    }
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError> {
+        let mut runs = self.runs.lock().unwrap();
+        if let Some(run) = runs.get_mut(&(award_slug.to_string(), period_key.to_string())) {
+            run.reel_mp4_url = Some(reel_mp4_url.to_string());
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_definition_failed(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_preparation_failed(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_award_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_awarded(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_discord_delivery(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+        _: DateTime<Utc>,
+    ) -> Result<DiscordDeliveryClaim, AppError> {
+        unimplemented!()
+    }
+    async fn mark_discord_pending(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_completed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn mark_skipped_inactive(&self, _: &str, _: &str) -> Result<AwardRun, AppError> {
+        unimplemented!()
+    }
+    async fn claim_push_notification(
+        &self,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+    ) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn claim_digest_notification(
+        &self,
+        _: &str,
+        _: DateTime<Utc>,
+        _: usize,
+    ) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn digest_already_notified(&self, _: &str) -> Result<bool, AppError> {
+        unimplemented!()
+    }
+    async fn release_digest_notification(&self, _: &str, _: DateTime<Utc>) -> Result<(), AppError> {
+        unimplemented!()
+    }
+    async fn release_push_notification(
+        &self,
+        _: &str,
+        _: &str,
+        _: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        unimplemented!()
+    }
+}
+
+#[test]
+fn historical_repository_load_completed_run_for_period_prefers_d1_and_falls_back_to_archive() {
+    let mut d1_march = AwardRun::completed("diviner_of_the_month", "2026-03", "monthly", "evt-mar");
+    d1_march.winner_display_name = Some("d1-override-march".into());
+    d1_march.reel_mp4_url = Some("https://media.divine.video/reels/2026-03.mp4".into());
+
+    let mut runs = HashMap::new();
+    runs.insert(
+        ("diviner_of_the_month".to_string(), "2026-03".to_string()),
+        d1_march,
+    );
+    let repo = HistoricalAwardRepository::new(PeriodStubRepo {
+        runs: Mutex::new(runs),
+    });
+
+    let d1_hit = block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2026-03"))
+        .expect("d1 lookup")
+        .expect("expected d1 row");
+    assert_eq!(
+        d1_hit.winner_display_name.as_deref(),
+        Some("d1-override-march")
+    );
+    assert_eq!(
+        d1_hit.reel_mp4_url.as_deref(),
+        Some("https://media.divine.video/reels/2026-03.mp4")
+    );
+
+    let historical_hit =
+        block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2025-11"))
+            .expect("historical lookup")
+            .expect("expected historical fallback row");
+    assert_eq!(historical_hit.period_key, "2025-11");
+    assert_eq!(historical_hit.reel_mp4_url, None);
+
+    let missing = block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2024-01"))
+        .expect("missing lookup");
+    assert_eq!(missing, None);
+
+    let unknown_slug = block_on(repo.load_completed_run_for_period("unknown", "2025-11"))
+        .expect("unknown slug lookup");
+    assert_eq!(unknown_slug, None);
+
+    let updated = block_on(repo.record_reel_mp4_url(
+        "diviner_of_the_month",
+        "2026-03",
+        "https://media.divine.video/reels/2026-03-v2.mp4",
+    ))
+    .expect("record_reel_mp4_url should succeed");
+    assert!(updated);
+    let updated_hit =
+        block_on(repo.load_completed_run_for_period("diviner_of_the_month", "2026-03"))
+            .expect("d1 lookup after write")
+            .expect("expected updated d1 row");
+    assert_eq!(
+        updated_hit.reel_mp4_url.as_deref(),
+        Some("https://media.divine.video/reels/2026-03-v2.mp4")
+    );
+
+    let missing_update = block_on(repo.record_reel_mp4_url(
+        "diviner_of_the_month",
+        "2025-11",
+        "https://media.divine.video/reels/2025-11.mp4",
+    ))
+    .expect("record_reel_mp4_url on archive-only period");
+    assert!(!missing_update);
 }

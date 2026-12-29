@@ -116,6 +116,56 @@ A successful `PUT /featuring` returns 204. A withdrawal takes effect immediately
 
 The quest tables come from migration `0010_quests.sql`. Apply it to the shared D1 database, as described under Deployment, before merging the change that adds it.
 
+## Highlight Reel MP4 Renderer
+
+Every Daily, Weekly, Monthly, and 2026 Top 10 Diviner winner has a shareable highlight reel page (`/reel/<award_slug>/<period_key>` and `/reel/2026/<rank>`). To produce downloadable 9:16 (`1080x1920`, 30fps, H.264/AAC) stitched highlight reel MP4s ready for TikTok, Instagram Reels, Shorts, and X, use `scripts/render-highlight-reel.mjs` (requires `ffmpeg`, `ffprobe`, and ImageMagick `magick` or `convert` on `PATH`; zero extra npm packages).
+
+- Intro and outro cards and the corner watermark pill are rendered to PNGs via ImageMagick (no `ffmpeg` `drawtext` dependency).
+- Up to 3 clips are scaled and padded on Divine dark (`#07241B`), capped at `6.5s`, overlaid with the watermark pill, padded with silent stereo `anullsrc` when a clip has no audio stream, and stitched with `0.35s` `xfade` + `acrossfade` transitions (`+faststart`).
+
+Render from a local reel JSON file:
+
+```bash
+node scripts/render-highlight-reel.mjs --input reel.json --output out/reel.mp4
+```
+
+Fetch an award period from `badges.divine.video` and render (optionally uploading to Blossom via BUD-02 and recording `reel_mp4_url` in D1):
+
+```bash
+node scripts/render-highlight-reel.mjs \
+  --award diviner_of_the_day \
+  --period 2026-12-27 \
+  --output out/daily-2026-12-27.mp4 \
+  --badges-base https://badges.divine.video
+
+# With Blossom upload (NOSTR_ISSUER_NSEC) + D1 writeback (ADMIN_TOKEN):
+NOSTR_ISSUER_NSEC="nsec1..." ADMIN_TOKEN="..." node scripts/render-highlight-reel.mjs \
+  --award diviner_of_the_day \
+  --period 2026-12-27 \
+  --upload \
+  --writeback
+```
+
+Render 2026 Year-End Showcase reels from `data/showcase_2026.json` (all 10 or a single rank):
+
+```bash
+node scripts/render-highlight-reel.mjs --showcase-2026 --rank 1 --out-dir out/2026
+node scripts/render-highlight-reel.mjs --showcase-2026 --out-dir out/2026 --upload
+```
+
+Check the latest Daily, Weekly, and Monthly winners and render + upload any that do not yet have a `reel_mp4_url`:
+
+```bash
+NOSTR_ISSUER_NSEC="nsec1..." ADMIN_TOKEN="..." node scripts/render-highlight-reel.mjs \
+  --latest-missing \
+  --upload \
+  --writeback
+```
+
+### Automated highlight reel workflow
+
+`.github/workflows/render-highlight-reels.yml` runs daily at `01:15 UTC` (and via manual `workflow_dispatch` with optional `award_slug` and `period_key` inputs), installs `ffmpeg` and `imagemagick`, and runs `scripts/render-highlight-reel.mjs --latest-missing --upload --writeback` (or the requested award/period). It requires repository secrets `NOSTR_ISSUER_NSEC` and `ADMIN_TOKEN`; when either secret is absent, the workflow logs a notice and exits cleanly without failing.
+
 ## Deployment
 
 Every push to `main` deploys the Worker to production at `badges.divine.video` (`.github/workflows/deploy.yml`). The workflow runs the native and wasm checks, then checks the remote D1 migration status before `wrangler deploy`. Pending migrations or an unreadable status stop deployment. It can also be run by hand from `main` with `workflow_dispatch`. A run deploys only if its commit is still the head of `main`, so re-running an old run does not roll production back; use `wrangler rollback` for that. Deployment activation is serialized. Missing deployment credentials fail the job; a checked commit that is no longer main is explicitly recorded as `superseded`, not a successful release.

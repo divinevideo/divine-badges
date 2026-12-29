@@ -17,8 +17,12 @@ mod wasm_entry {
     };
     use crate::nip19::encode_npub;
     use crate::nostr::{CrateNostrSigner, NostrSigner};
+    use crate::ports::AwardRepository;
     use crate::profile::{build_profile_event, DIVINE_BADGES_PROFILE};
-    use crate::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
+    use crate::public_routes::{
+        classify_public_route, parse_admin_award_reel_mp4_path, parse_award_reel_api_path,
+        parse_award_reel_path, PublicAppAsset, PublicRouteMatch,
+    };
     use crate::quests::adapters::{RelayEarliestEventLookup, StubAccountProtection};
     use crate::quests::handlers::{
         get_progress, post_report, put_featuring, QuestDeps, QuestError,
@@ -26,6 +30,10 @@ mod wasm_entry {
     use crate::quests::nip98::verify_nip98_header;
     use crate::quests::repository::D1QuestRepository;
     use crate::quests::routes::{classify_quest_route, error_body, QuestRoute};
+    use crate::reel_page::{
+        build_award_reel_view, build_showcase_2026_reel_view, render_reel_page,
+        showcase_2026_reel_is_public, validate_reel_mp4_url,
+    };
     use crate::relay_client::WasmRelayClient;
     use crate::repository::D1AwardRepository;
     use crate::showcase_2026::{embedded_showcase_2026, ShowcaseStatus};
@@ -52,6 +60,11 @@ mod wasm_entry {
             (Method::Get, PublicRouteMatch::Showcase2026Preview) => {
                 serve_showcase_2026_preview(env).await
             }
+            (Method::Get, PublicRouteMatch::Showcase2026ReelPage(rank)) => {
+                serve_showcase_2026_reel(req, env, rank).await
+            }
+            (Method::Get, PublicRouteMatch::AwardReelPage) => serve_award_reel(req, env).await,
+            (Method::Get, PublicRouteMatch::AwardReelApi) => serve_award_reel_api(req, env).await,
             (Method::Get, PublicRouteMatch::BadgeArtworkYear2026) => {
                 serve_showcase_2026_png(req, env, BADGE_YEAR_2026_PNG)
             }
@@ -84,7 +97,10 @@ mod wasm_entry {
             (Method::Post, _) if path == "/admin/publish-showcase-2026" => {
                 publish_showcase_2026_route(req, env).await
             }
-            _ => Response::error("Not Found", 404),
+            (Method::Post, _) if parse_admin_award_reel_mp4_path(path.as_str()).is_some() => {
+                record_award_reel_mp4_route(req, env).await
+            }
+            _ => not_found_no_store(),
         }
     }
 
@@ -363,6 +379,7 @@ mod wasm_entry {
     const APP_VIEWS_NEW_TEXT_FIELDS_JS: &str =
         include_str!("../assets/app/views/new_text_fields.js");
     const APP_VIEWS_PROFILE_JS: &str = include_str!("../assets/app/views/profile.js");
+    const APP_VIEWS_REEL_JS: &str = include_str!("../assets/app/views/reel.js");
     const APP_VIEWS_RELAYS_JS: &str = include_str!("../assets/app/views/relays.js");
 
     fn serve_png(bytes: &[u8]) -> worker::Result<Response> {
@@ -485,6 +502,138 @@ mod wasm_entry {
         Ok(response)
     }
 
+    fn request_public_base_url(req: &Request) -> String {
+        req.url()
+            .ok()
+            .and_then(|url| {
+                let origin = url.origin().ascii_serialization();
+                (origin != "null"
+                    && (origin.starts_with("https://") || origin.starts_with("http://")))
+                .then_some(origin)
+            })
+            .unwrap_or_else(|| "https://badges.divine.video".into())
+    }
+
+    async fn serve_award_reel(req: Request, env: Env) -> worker::Result<Response> {
+        let path = req.path();
+        let Some((award_slug, period_key)) = parse_award_reel_path(path.as_str()) else {
+            return not_found_no_store();
+        };
+        let public_base_url = request_public_base_url(&req);
+        let database = env.d1("DB")?;
+        let repository = HistoricalAwardRepository::new(D1AwardRepository::new(database));
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
+            .unwrap_or_else(|_| "https://api.divine.video".into());
+        let videos = WasmPeriodTopVideosClient::new(api_base_url);
+
+        match build_award_reel_view(
+            &repository,
+            &videos,
+            award_slug,
+            period_key,
+            &creator_base_url,
+            &public_base_url,
+        )
+        .await
+        {
+            Ok(Some(view)) => {
+                let html = render_reel_page(&view);
+                serve_html_page(&html)
+            }
+            Ok(None) => not_found_no_store(),
+            Err(_) => Response::error("Internal Server Error", 500),
+        }
+    }
+
+    async fn serve_award_reel_api(req: Request, env: Env) -> worker::Result<Response> {
+        let path = req.path();
+        let Some((award_slug, period_key)) = parse_award_reel_api_path(path.as_str()) else {
+            return not_found_no_store();
+        };
+        let public_base_url = request_public_base_url(&req);
+        let database = env.d1("DB")?;
+        let repository = HistoricalAwardRepository::new(D1AwardRepository::new(database));
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let api_base_url = binding_string(&env, "DIVINE_API_BASE_URL")
+            .unwrap_or_else(|_| "https://api.divine.video".into());
+        let videos = WasmPeriodTopVideosClient::new(api_base_url);
+
+        match build_award_reel_view(
+            &repository,
+            &videos,
+            award_slug,
+            period_key,
+            &creator_base_url,
+            &public_base_url,
+        )
+        .await
+        {
+            Ok(Some(view)) => {
+                let body = match serde_json::to_string(&view) {
+                    Ok(body) => body,
+                    Err(error) => return Response::error(error.to_string(), 500),
+                };
+                let mut response = Response::ok(body)?;
+                response
+                    .headers_mut()
+                    .set("content-type", "application/json")?;
+                response
+                    .headers_mut()
+                    .set("cache-control", "no-store, max-age=0")?;
+                Ok(response)
+            }
+            Ok(None) => not_found_no_store(),
+            Err(_) => Response::error("Internal Server Error", 500),
+        }
+    }
+
+    async fn serve_showcase_2026_reel(
+        req: Request,
+        env: Env,
+        rank: u8,
+    ) -> worker::Result<Response> {
+        let snapshot = match embedded_showcase_2026() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return Response::error(error.to_string(), 500),
+        };
+        let is_public = showcase_2026_reel_is_public(&snapshot, SystemClock.now());
+        if !is_public && !is_authorized_admin(&req, &env) {
+            return not_found_no_store();
+        }
+        let creator_base_url = binding_string(&env, "DIVINE_CREATOR_BASE_URL")
+            .unwrap_or_else(|_| "https://divine.video".into());
+        let public_base_url = request_public_base_url(&req);
+        let issuer_pubkey = binding_string(&env, "NOSTR_ISSUER_NSEC")
+            .ok()
+            .and_then(|nsec| CrateNostrSigner::from_nsec(&nsec).ok())
+            .map(|signer| signer.public_key());
+        let Some(view) = build_showcase_2026_reel_view(
+            &snapshot,
+            rank,
+            &creator_base_url,
+            &public_base_url,
+            issuer_pubkey.as_deref(),
+        ) else {
+            return not_found_no_store();
+        };
+        let html = render_reel_page(&view);
+        let mut response = Response::from_html(html)?;
+        if is_public {
+            response
+                .headers_mut()
+                .set("cache-control", "no-store, max-age=0")?;
+        } else {
+            response
+                .headers_mut()
+                .set("cache-control", "private, no-store, max-age=0")?;
+            response.headers_mut().set("vary", "authorization")?;
+        }
+        Ok(response)
+    }
+
     fn serve_me() -> worker::Result<Response> {
         serve_html_page(ME_PAGE)
     }
@@ -520,6 +669,7 @@ mod wasm_entry {
             PublicAppAsset::ViewsNewJs => APP_VIEWS_NEW_JS,
             PublicAppAsset::ViewsNewTextFieldsJs => APP_VIEWS_NEW_TEXT_FIELDS_JS,
             PublicAppAsset::ViewsProfileJs => APP_VIEWS_PROFILE_JS,
+            PublicAppAsset::ViewsReelJs => APP_VIEWS_REEL_JS,
             PublicAppAsset::ViewsRelaysJs => APP_VIEWS_RELAYS_JS,
         };
         let mut response = Response::ok(source)?;
@@ -707,6 +857,65 @@ mod wasm_entry {
                 };
                 Response::error(error.to_string(), status)
             }
+        }
+    }
+
+    #[derive(serde::Deserialize)]
+    struct RecordReelMp4Request {
+        reel_mp4_url: String,
+    }
+
+    async fn record_award_reel_mp4_route(mut req: Request, env: Env) -> worker::Result<Response> {
+        if optional_nonempty_binding(&env, "ADMIN_TOKEN").is_none() {
+            return Response::error("admin token not configured", 500);
+        }
+        if !is_authorized_admin(&req, &env) {
+            return Response::error("unauthorized", 401);
+        }
+
+        let path = req.path();
+        let Some((award_slug, period_key)) = parse_admin_award_reel_mp4_path(path.as_str()) else {
+            return not_found_no_store();
+        };
+
+        let body_text = match req.text().await {
+            Ok(text) => text,
+            Err(_) => return Response::error("invalid request body", 400),
+        };
+        let payload: RecordReelMp4Request = match serde_json::from_str(&body_text) {
+            Ok(payload) => payload,
+            Err(_) => return Response::error("invalid JSON payload", 400),
+        };
+        let validated_url = match validate_reel_mp4_url(&payload.reel_mp4_url) {
+            Ok(url) => url,
+            Err(error) => return Response::error(error.to_string(), 400),
+        };
+
+        let database = env.d1("DB")?;
+        let repository = D1AwardRepository::new(database);
+        match repository
+            .record_reel_mp4_url(award_slug, period_key, &validated_url)
+            .await
+        {
+            Ok(true) => {
+                let body = serde_json::json!({
+                    "updated": true,
+                    "award_slug": award_slug,
+                    "period_key": period_key,
+                    "reel_mp4_url": validated_url,
+                })
+                .to_string();
+                let mut response = Response::ok(body)?;
+                response
+                    .headers_mut()
+                    .set("content-type", "application/json")?;
+                response
+                    .headers_mut()
+                    .set("cache-control", "no-store, max-age=0")?;
+                Ok(response)
+            }
+            Ok(false) => not_found_no_store(),
+            Err(error) => Response::error(error.to_string(), 500),
         }
     }
 

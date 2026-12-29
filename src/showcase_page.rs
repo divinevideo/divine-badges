@@ -154,9 +154,17 @@ fn render_winner_spotlight(
             )
         })
         .unwrap_or_default();
+    let share_reel_action = showcase_reel_path(winner.rank)
+        .map(|href| {
+            format!(
+                r#"<a class="btn btn--outline" href="{href}">Share reel →</a>"#,
+                href = escape_html(&href),
+            )
+        })
+        .unwrap_or_default();
 
     format!(
-        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="actions"><a class="btn btn--primary" href="{profile_url}">Visit creator profile →</a>{badge_action}</div></section>"#,
+        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="actions"><a class="btn btn--primary" href="{profile_url}">Visit creator profile →</a>{badge_action}{share_reel_action}</div></section>"#,
         avatar = avatar,
         badge_name = escape_html(DIVINER_OF_THE_YEAR_2026_AWARD.badge_name),
         profile_url = escape_html(&profile_url),
@@ -172,6 +180,7 @@ fn render_winner_spotlight(
         videos = format_number(winner.videos_2026),
         video_reel = video_reel,
         badge_action = badge_action,
+        share_reel_action = share_reel_action,
     )
 }
 
@@ -211,8 +220,17 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
         _ => "card--yellow",
     };
 
+    let share_reel_link = showcase_reel_path(creator.rank)
+        .map(|href| {
+            format!(
+                r#"<a class="profile-link" href="{href}">Share reel →</a>"#,
+                href = escape_html(&href),
+            )
+        })
+        .unwrap_or_default();
+
     format!(
-        r#"<li class="creator-card {accent_class}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a></div></li>"#,
+        r#"<li class="creator-card {accent_class}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a>{share_reel_link}</div></li>"#,
         accent_class = accent_class,
         rank = creator.rank,
         avatar = avatar,
@@ -226,6 +244,7 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
         viewers = format_number(creator.unique_viewers),
         videos = format_number(creator.videos_2026),
         video_reel = video_reel,
+        share_reel_link = share_reel_link,
     )
 }
 
@@ -274,6 +293,7 @@ fn render_video_reel(creator: &ShowcaseCreator, creator_base_url: &str, is_hero:
     } else {
         3
     };
+    let reel_url = showcase_reel_path(creator.rank);
     let cards: Vec<String> = creator
         .highlighted_videos()
         .into_iter()
@@ -300,13 +320,18 @@ fn render_video_reel(creator: &ShowcaseCreator, creator_base_url: &str, is_hero:
                 } else {
                     String::new()
                 };
+                let reel_attr = reel_url
+                    .as_deref()
+                    .map(|href| format!(r#" data-reel-url="{}""#, escape_html(href)))
+                    .unwrap_or_default();
                 format!(
-                    r#" data-media-url="{media}"{thumb_attr} data-video-title="{title}" data-creator-name="{creator}" data-creator-url="{creator_url}" data-period-key="2026""#,
+                    r#" data-media-url="{media}"{thumb_attr} data-video-title="{title}" data-creator-name="{creator}" data-creator-url="{creator_url}" data-period-key="2026"{reel_attr}"#,
                     media = escape_html(&video.media_url),
                     thumb_attr = thumb_attr,
                     title = escape_html(trimmed_title),
                     creator = escape_html(&creator_name),
                     creator_url = escape_html(&creator_url),
+                    reel_attr = reel_attr,
                 )
             } else {
                 String::new()
@@ -342,6 +367,12 @@ fn render_video_reel(creator: &ShowcaseCreator, creator_base_url: &str, is_hero:
         heading = heading,
         cards = cards.join(""),
     )
+}
+
+fn showcase_reel_path(rank: u8) -> Option<String> {
+    (1..=10)
+        .contains(&rank)
+        .then(|| format!("/reel/2026/{rank}"))
 }
 
 fn safe_video_url(creator_base_url: &str, event_id: &str) -> Option<String> {
@@ -546,6 +577,9 @@ body.modal-open{overflow:hidden}
 .video-modal-nav--next{right:10px}
 .video-modal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .video-modal-title{font-size:.95rem;font-weight:600;color:var(--off);min-width:0;flex:1 1 200px}
+.video-modal-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.video-modal-reel{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--mint);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--pink);transition:transform .15s}
+.video-modal-reel:hover{transform:translate(-1px,-1px)}
 .video-modal-open{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--green);transition:transform .15s}
 .video-modal-open:hover{transform:translate(-1px,-1px)}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -577,7 +611,7 @@ body.modal-open{overflow:hidden}
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .topbar,.preview-banner,.hero,.spotlight,.follow-cta,.roster-section,.howto,.foot,.creator-card,.btn,.reel-card{animation:none;transition:none}
-  .creator-card:hover,.btn:hover,.reel-card:hover{transform:none}
+  .topbar,.preview-banner,.hero,.spotlight,.follow-cta,.roster-section,.howto,.foot,.creator-card,.btn,.reel-card,.video-modal-reel,.video-modal-open{animation:none;transition:none}
+  .creator-card:hover,.btn:hover,.reel-card:hover,.video-modal-reel:hover,.video-modal-open:hover{transform:none}
 }"#
 }

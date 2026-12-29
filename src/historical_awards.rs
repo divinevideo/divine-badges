@@ -155,6 +155,34 @@ impl<R: AwardRepository> AwardRepository for HistoricalAwardRepository<R> {
         Ok(merge_completed_runs(d1_runs, historical, limit))
     }
 
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        if let Some(run) = self
+            .inner
+            .load_completed_run_for_period(award_slug, period_key)
+            .await?
+        {
+            return Ok(Some(run));
+        }
+        Ok(historical_runs_for_slug(award_slug)
+            .into_iter()
+            .find(|run| run.period_key == period_key))
+    }
+
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError> {
+        self.inner
+            .record_reel_mp4_url(award_slug, period_key, reel_mp4_url)
+            .await
+    }
+
     async fn mark_fetch_failed(
         &self,
         award_slug: &str,

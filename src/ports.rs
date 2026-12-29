@@ -33,6 +33,17 @@ pub trait AwardRepository {
         award_slug: &str,
         limit: usize,
     ) -> Result<Vec<AwardRun>, AppError>;
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError>;
+    async fn record_reel_mp4_url(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+        reel_mp4_url: &str,
+    ) -> Result<bool, AppError>;
     async fn mark_fetch_failed(
         &self,
         award_slug: &str,

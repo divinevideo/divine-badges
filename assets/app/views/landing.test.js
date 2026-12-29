@@ -8,6 +8,7 @@ import {
   initials,
   isSafeHttpUrl,
   isSafeHttpsUrl,
+  isSafeReelUrl,
   loadMoreForButton,
   openVideoModal,
 } from "./landing.js";
@@ -118,6 +119,17 @@ test("URL validators accept safe URLs and reject javascript or credentialed URLs
   assert.equal(isSafeHttpUrl("http://localhost:8787/video/abc"), true);
   assert.equal(isSafeHttpUrl("javascript:alert(1)"), false);
   assert.equal(isSafeHttpUrl("data:text/html,<script>alert(1)</script>"), false);
+
+  assert.equal(isSafeReelUrl("/reel/diviner_of_the_day/2026-04-12"), true);
+  assert.equal(isSafeReelUrl("/reel/diviner_of_the_week/2026-W51"), true);
+  assert.equal(isSafeReelUrl("/reel/2026/1"), true);
+  assert.equal(isSafeReelUrl("https://badges.divine.video/reel/2026/1"), true);
+  assert.equal(isSafeReelUrl("//evil.example/reel/2026/1"), false);
+  assert.equal(isSafeReelUrl("/\\evil.example/reel/2026/1"), false);
+  assert.equal(isSafeReelUrl("/reel/../admin"), false);
+  assert.equal(isSafeReelUrl("/other/path"), false);
+  assert.equal(isSafeReelUrl("javascript:alert(1)"), false);
+  assert.equal(isSafeReelUrl("/reel/2026/1\nfoo"), false);
 });
 
 test("formatPeriodLabel appends win count only for repeat winners", () => {
@@ -187,6 +199,47 @@ test("buildWinnerElement builds safe DOM nodes and filters unsafe URLs", () => {
   assert.equal(extracted.mediaUrl, "https://media.divine.video/v1.mp4");
   assert.equal(extracted.creatorName, "<script>Nate</script>");
   assert.equal(extracted.periodKey, "2026-12-20");
+  assert.equal(extracted.reelUrl, "");
+});
+
+test("buildWinnerElement adds Share reel link and data-reel-url when awardSlug is provided", () => {
+  const doc = createFakeDocument();
+  const li = buildWinnerElement(
+    doc,
+    {
+      period_key: "2026-W51",
+      winner_name: "imrdaviis",
+      winner_picture: null,
+      profile_url: "https://imrdaviis.divine.video",
+      win_count: 1,
+      top_videos: [
+        {
+          title: "Hammer loop",
+          thumbnail: "https://media.divine.video/t1.jpg",
+          video_url: "https://divine.video/video/aaa",
+          media_url: "https://media.divine.video/v1.mp4",
+        },
+      ],
+    },
+    "diviner_of_the_week"
+  );
+
+  const body = li.children[0].children[1];
+  const reelLink = body.children.find((el) => el.className === "reel-pill-link");
+  assert.ok(reelLink, "expected .reel-pill-link in winner body");
+  assert.equal(reelLink.getAttribute("href"), "/reel/diviner_of_the_week/2026-W51");
+  assert.equal(reelLink.textContent, "Share reel →");
+
+  const card = li.children[1].children[0];
+  assert.equal(
+    card.getAttribute("data-reel-url"),
+    "/reel/diviner_of_the_week/2026-W51"
+  );
+  const extracted = extractVideoItem(card);
+  assert.equal(extracted.reelUrl, "/reel/diviner_of_the_week/2026-W51");
+
+  card.setAttribute("data-reel-url", "//evil.example/reel/2026/1");
+  assert.equal(extractVideoItem(card).reelUrl, "");
 });
 
 test("openVideoModal plays loops inline, navigates playlist, and cleans up on close", () => {
@@ -197,6 +250,7 @@ test("openVideoModal plays loops inline, navigates playlist, and cleans up on cl
       mediaUrl: "https://media.divine.video/v1.mp4",
       thumbUrl: "https://media.divine.video/t1.jpg",
       watchUrl: "https://divine.video/video/111",
+      reelUrl: "/reel/diviner_of_the_day/2026-12-26",
       title: "First Loop",
       creatorName: "imrdaviis",
       creatorUrl: "https://imrdaviis.divine.video",
@@ -206,6 +260,7 @@ test("openVideoModal plays loops inline, navigates playlist, and cleans up on cl
       mediaUrl: "https://media.divine.video/v2.mp4",
       thumbUrl: "https://media.divine.video/t2.jpg",
       watchUrl: "https://divine.video/video/222",
+      reelUrl: "javascript:alert(1)",
       title: "Second Loop",
       creatorName: "improvising nate",
       creatorUrl: "https://improvisingnate.divine.video",
@@ -219,6 +274,13 @@ test("openVideoModal plays loops inline, navigates playlist, and cleans up on cl
 
   const dialog = modal.overlay.children[0];
   const stage = dialog.children[1];
+  const foot = dialog.children[2];
+  const actions = foot.children[1];
+  const reelLink = actions.children.find((el) => el.className === "video-modal-reel");
+  assert.ok(reelLink, "expected .video-modal-reel link in modal footer");
+  assert.equal(reelLink.getAttribute("href"), "/reel/diviner_of_the_day/2026-12-26");
+  assert.equal(reelLink.style.display, "");
+
   const video = stage.children[0];
   assert.equal(video.tag, "video");
   assert.equal(video.loop, true);
@@ -228,6 +290,8 @@ test("openVideoModal plays loops inline, navigates playlist, and cleans up on cl
   doc.dispatchKey("ArrowRight");
   assert.equal(modal.getCurrentIndex(), 1);
   assert.equal(video.src, "https://media.divine.video/v2.mp4");
+  assert.equal(reelLink.getAttribute("href"), null);
+  assert.equal(reelLink.style.display, "none");
 
   doc.dispatchKey("Escape");
   assert.equal(video.paused, true);
@@ -280,6 +344,15 @@ test("loadMoreForButton appends entries, updates offset, and removes container a
     "/api/awards/diviner_of_the_day/winners?offset=5&limit=6"
   );
   assert.equal(list.children.length, 1);
+  const appendedBody = list.children[0].children[0].children[1];
+  const appendedReel = appendedBody.children.find(
+    (el) => el.className === "reel-pill-link"
+  );
+  assert.ok(appendedReel, "loadMoreForButton should include Share reel link");
+  assert.equal(
+    appendedReel.getAttribute("href"),
+    "/reel/diviner_of_the_day/2026-12-10"
+  );
   assert.equal(button.disabled, false);
   assert.equal(button.dataset.nextOffset, "6");
   assert.equal(button.textContent, "Explore more winners (6 of 12 shown) →");

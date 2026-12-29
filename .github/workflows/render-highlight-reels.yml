@@ -1,0 +1,89 @@
+# ABOUTME: Renders 9:16 MP4 highlight reels for new Diviner award winners and uploads them to Blossom
+# ABOUTME: Writes resulting Blossom MP4 URLs back to badges.divine.video when repository secrets are configured
+
+name: Render Highlight Reels
+
+on:
+  schedule:
+    # Runs daily at 01:15 UTC after the 00:35 UTC award tick settles.
+    - cron: '15 1 * * *'
+  workflow_dispatch:
+    inputs:
+      award_slug:
+        description: Optional award slug (diviner_of_the_day, diviner_of_the_week, diviner_of_the_month)
+        required: false
+        type: string
+        default: ''
+      period_key:
+        description: Optional period key (e.g. 2026-12-27, 2026-W52, 2026-12)
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-highlight-reels
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Render and upload missing highlight reels
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check renderer secrets
+        id: secrets
+        env:
+          NOSTR_ISSUER_NSEC: ${{ secrets.NOSTR_ISSUER_NSEC }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          if [ -n "$NOSTR_ISSUER_NSEC" ] && [ -n "$ADMIN_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NOSTR_ISSUER_NSEC and ADMIN_TOKEN are not configured; skipping automated highlight reel rendering."
+          fi
+
+      - name: Setup Node
+        if: steps.secrets.outputs.configured == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install ffmpeg and ImageMagick
+        if: steps.secrets.outputs.configured == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg imagemagick fonts-dejavu-core
+
+      - name: Render, upload, and write back highlight reels
+        if: steps.secrets.outputs.configured == 'true'
+        env:
+          NOSTR_ISSUER_NSEC: ${{ secrets.NOSTR_ISSUER_NSEC }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          AWARD_SLUG: ${{ github.event.inputs.award_slug }}
+          PERIOD_KEY: ${{ github.event.inputs.period_key }}
+          BADGES_BASE: https://badges.divine.video
+        run: |
+          if [ -n "$AWARD_SLUG" ] && [ -n "$PERIOD_KEY" ]; then
+            node scripts/render-highlight-reel.mjs \
+              --award "$AWARD_SLUG" \
+              --period "$PERIOD_KEY" \
+              --badges-base "$BADGES_BASE" \
+              --upload \
+              --writeback
+          elif [ -n "$AWARD_SLUG" ] || [ -n "$PERIOD_KEY" ]; then
+            echo "::error::Both award_slug and period_key must be provided together."
+            exit 1
+          else
+            node scripts/render-highlight-reel.mjs \
+              --latest-missing \
+              --badges-base "$BADGES_BASE" \
+              --upload \
+              --writeback
+          fi

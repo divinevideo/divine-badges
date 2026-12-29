@@ -1,3 +1,4 @@
+use crate::error::AppError;
 use crate::models::AwardRun;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +14,19 @@ pub fn is_d1_safe_integer(value: i64) -> bool {
     (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&value)
 }
 
+pub fn d1_update_changed_row(
+    success: bool,
+    error: Option<String>,
+    changes: Option<usize>,
+) -> Result<bool, AppError> {
+    if !success {
+        return Err(AppError::Repository(
+            error.unwrap_or_else(|| "D1 update failed".into()),
+        ));
+    }
+    Ok(changes.unwrap_or(0) > 0)
+}
+
 pub fn award_run_unique_index_sql() -> &'static str {
     "CREATE UNIQUE INDEX award_runs_award_slug_period_key_idx ON award_runs (award_slug, period_key);"
 }
@@ -21,11 +35,30 @@ pub fn save_badge_definition_sql() -> &'static str {
     "UPDATE badge_definitions SET definition_event_id = ?1, definition_coordinate = ?2, published_at = ?3, updated_at = ?4 WHERE award_slug = ?5;"
 }
 
+pub fn is_missing_reel_mp4_column_error(error_message: &str) -> bool {
+    let lower = error_message.to_ascii_lowercase();
+    lower.contains("no such column") && lower.contains("reel_mp4_url")
+}
+
 pub fn recent_completed_runs_sql() -> &'static str {
+    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
+}
+
+pub fn recent_completed_runs_without_reel_mp4_sql() -> &'static str {
     "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
 }
 
+pub const SELECT_COMPLETED_RUN_BY_PERIOD_SQL: &str = "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'";
+
+pub const SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL: &str = "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'";
+
+pub const UPDATE_AWARD_REEL_MP4_URL_SQL: &str = "UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'";
+
 pub fn award_run_by_key_sql() -> &'static str {
+    "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url FROM award_runs WHERE award_slug = ?1 AND period_key = ?2"
+}
+
+pub fn award_run_by_key_without_reel_mp4_sql() -> &'static str {
     "SELECT award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message FROM award_runs WHERE award_slug = ?1 AND period_key = ?2"
 }
 
@@ -333,6 +366,8 @@ mod d1_repository {
         discord_message_sent: i64,
         status: String,
         error_message: Option<String>,
+        #[serde(default)]
+        reel_mp4_url: Option<String>,
     }
 
     impl D1AwardRepository {
@@ -345,15 +380,64 @@ mod d1_repository {
             award_slug: &str,
             period_key: &str,
         ) -> Result<Option<AwardRun>, AppError> {
+            let row = match self
+                .load_single_award_run(
+                    crate::repository::award_run_by_key_sql(),
+                    award_slug,
+                    period_key,
+                )
+                .await
+            {
+                Ok(row) => row,
+                Err(AppError::Repository(message))
+                    if crate::repository::is_missing_reel_mp4_column_error(&message) =>
+                {
+                    self.load_single_award_run(
+                        crate::repository::award_run_by_key_without_reel_mp4_sql(),
+                        award_slug,
+                        period_key,
+                    )
+                    .await?
+                }
+                Err(error) => return Err(error),
+            };
+            row.map(TryInto::try_into).transpose()
+        }
+
+        async fn load_single_award_run(
+            &self,
+            sql: &str,
+            award_slug: &str,
+            period_key: &str,
+        ) -> Result<Option<StoredAwardRun>, AppError> {
             let statement = self
                 .db
-                .prepare(crate::repository::award_run_by_key_sql())
+                .prepare(sql)
                 .bind(&[JsValue::from_str(award_slug), JsValue::from_str(period_key)])
                 .map_err(repository_error)?;
+            statement.first(None).await.map_err(repository_error)
+        }
 
-            let row: Option<StoredAwardRun> =
-                statement.first(None).await.map_err(repository_error)?;
-            row.map(TryInto::try_into).transpose()
+        async fn load_award_runs_list(
+            &self,
+            sql: &str,
+            award_slug: &str,
+            limit: usize,
+        ) -> Result<Vec<StoredAwardRun>, AppError> {
+            let statement = self
+                .db
+                .prepare(sql)
+                .bind(&[
+                    JsValue::from_str(award_slug),
+                    JsValue::from_f64(limit as f64),
+                ])
+                .map_err(repository_error)?;
+            statement
+                .all()
+                .await
+                .map_err(repository_error)?
+                .results()
+                .map_err(repository_error)
         }
 
         async fn execute_guarded_update(
@@ -511,21 +595,87 @@ mod d1_repository {
             award_slug: &str,
             limit: usize,
         ) -> Result<Vec<AwardRun>, AppError> {
-            let statement = self
-                .db
-                .prepare(crate::repository::recent_completed_runs_sql())
-                .bind(&[
-                    JsValue::from_str(award_slug),
-                    JsValue::from_f64(limit as f64),
-                ])
-                .map_err(repository_error)?;
-            let rows: Vec<StoredAwardRun> = statement
-                .all()
+            let rows = match self
+                .load_award_runs_list(
+                    crate::repository::recent_completed_runs_sql(),
+                    award_slug,
+                    limit,
+                )
                 .await
-                .map_err(repository_error)?
-                .results()
-                .map_err(repository_error)?;
+            {
+                Ok(rows) => rows,
+                Err(AppError::Repository(message))
+                    if crate::repository::is_missing_reel_mp4_column_error(&message) =>
+                {
+                    self.load_award_runs_list(
+                        crate::repository::recent_completed_runs_without_reel_mp4_sql(),
+                        award_slug,
+                        limit,
+                    )
+                    .await?
+                }
+                Err(error) => return Err(error),
+            };
             rows.into_iter().map(TryInto::try_into).collect()
+        }
+
+        async fn load_completed_run_for_period(
+            &self,
+            award_slug: &str,
+            period_key: &str,
+        ) -> Result<Option<AwardRun>, AppError> {
+            let row = match self
+                .load_single_award_run(
+                    crate::repository::SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
+                    award_slug,
+                    period_key,
+                )
+                .await
+            {
+                Ok(row) => row,
+                Err(AppError::Repository(message))
+                    if crate::repository::is_missing_reel_mp4_column_error(&message) =>
+                {
+                    self.load_single_award_run(
+                        crate::repository::SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL,
+                        award_slug,
+                        period_key,
+                    )
+                    .await?
+                }
+                Err(error) => return Err(error),
+            };
+            row.map(TryInto::try_into).transpose()
+        }
+
+        async fn record_reel_mp4_url(
+            &self,
+            award_slug: &str,
+            period_key: &str,
+            reel_mp4_url: &str,
+        ) -> Result<bool, AppError> {
+            let now = now_string();
+            let result = self
+                .db
+                .prepare(crate::repository::UPDATE_AWARD_REEL_MP4_URL_SQL)
+                .bind(&[
+                    JsValue::from_str(reel_mp4_url),
+                    JsValue::from_str(&now),
+                    JsValue::from_str(award_slug),
+                    JsValue::from_str(period_key),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            if !result.success() {
+                return crate::repository::d1_update_changed_row(false, result.error(), None);
+            }
+            let changes = result
+                .meta()
+                .map_err(repository_error)?
+                .and_then(|meta| meta.changes);
+            crate::repository::d1_update_changed_row(true, None, changes)
         }
 
         async fn mark_fetch_failed(
@@ -1139,6 +1289,7 @@ mod d1_repository {
                     AppError::Repository(format!("unknown award run status {}", value.status))
                 })?,
                 error_message: value.error_message,
+                reel_mp4_url: value.reel_mp4_url,
             })
         }
     }

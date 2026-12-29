@@ -1,11 +1,16 @@
+use divine_badges::error::AppError;
 use divine_badges::models::AwardRun;
 use divine_badges::repository::{
-    award_run_by_key_sql, award_run_insert_bindings, award_run_unique_index_sql,
-    claim_discord_delivery_sql, claim_prepared_award_bindings, claim_prepared_award_sql,
-    claim_winner_bindings, claim_winner_sql, is_d1_safe_integer, mark_award_failed_sql,
-    mark_awarded_sql, mark_completed_sql, mark_definition_failed_sql, mark_discord_pending_sql,
+    award_run_by_key_sql, award_run_by_key_without_reel_mp4_sql, award_run_insert_bindings,
+    award_run_unique_index_sql, claim_discord_delivery_sql, claim_prepared_award_bindings,
+    claim_prepared_award_sql, claim_winner_bindings, claim_winner_sql, d1_update_changed_row,
+    is_d1_safe_integer, is_missing_reel_mp4_column_error, mark_award_failed_sql, mark_awarded_sql,
+    mark_completed_sql, mark_definition_failed_sql, mark_discord_pending_sql,
     mark_fetch_failed_sql, mark_preparation_failed_sql, mark_skipped_inactive_sql,
-    recent_completed_runs_sql, save_badge_definition_sql, upsert_award_run_sql, AwardRunSqlValue,
+    recent_completed_runs_sql, recent_completed_runs_without_reel_mp4_sql,
+    save_badge_definition_sql, upsert_award_run_sql, AwardRunSqlValue,
+    SELECT_COMPLETED_RUN_BY_PERIOD_SQL, SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL,
+    UPDATE_AWARD_REEL_MP4_URL_SQL,
 };
 use divine_badges::state::AwardRunStatus;
 
@@ -24,6 +29,7 @@ fn pending_award_run_has_no_positive_engagement_score_receipt() {
     assert_eq!(run.prepared_award_event, None);
     assert_eq!(run.discord_claim_token, None);
     assert_eq!(run.discord_lease_expires_at, None);
+    assert_eq!(run.reel_mp4_url, None);
 }
 
 #[test]
@@ -53,7 +59,7 @@ fn recent_completed_runs_query_filters_completed_rows() {
 
 #[test]
 fn every_award_run_select_uses_the_complete_score_receipt_column_order() {
-    let columns = "award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message";
+    let columns = "award_slug, period_key, period_type, winner_pubkey, winner_display_name, winner_name, winner_nip05, winner_picture, latest_eligible_publication_at, loops, views, unique_viewers, videos_with_views, positive_reactors, distinct_commenters, distinct_reposters, distinct_positive_engagers, engagement_tier, engagement_rate, score, award_event_id, prepared_award_event, discord_claim_token, discord_lease_expires_at, discord_message_sent, status, error_message, reel_mp4_url";
 
     assert_eq!(
         award_run_by_key_sql(),
@@ -65,6 +71,80 @@ fn every_award_run_select_uses_the_complete_score_receipt_column_order() {
             "SELECT {columns} FROM award_runs WHERE award_slug = ?1 AND status = 'completed' ORDER BY period_key DESC LIMIT ?2"
         )
     );
+    assert_eq!(
+        SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
+        format!(
+            "SELECT {columns} FROM award_runs WHERE award_slug = ?1 AND period_key = ?2 AND status = 'completed'"
+        )
+    );
+}
+
+#[test]
+fn award_reel_mp4_url_migration_and_period_query_select_reel_mp4_url() {
+    let sql = include_str!("../migrations/0011_award_reel_mp4_url.sql");
+    let statements: Vec<_> = sql
+        .split(';')
+        .map(str::trim)
+        .filter(|statement| !statement.is_empty())
+        .collect();
+
+    assert_eq!(
+        statements,
+        vec!["ALTER TABLE award_runs ADD COLUMN reel_mp4_url TEXT"]
+    );
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("reel_mp4_url"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("WHERE award_slug = ?1"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("period_key = ?2"));
+    assert!(SELECT_COMPLETED_RUN_BY_PERIOD_SQL.contains("status = 'completed'"));
+
+    assert_eq!(
+        UPDATE_AWARD_REEL_MP4_URL_SQL,
+        "UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'"
+    );
+}
+
+#[test]
+fn missing_reel_mp4_column_fallback_matches_only_pre_migration_schema_errors() {
+    assert!(is_missing_reel_mp4_column_error(
+        "D1_ERROR: no such column: reel_mp4_url at offset 410"
+    ));
+    assert!(is_missing_reel_mp4_column_error(
+        "SQLITE_ERROR: NO SUCH COLUMN: REEL_MP4_URL"
+    ));
+    assert!(!is_missing_reel_mp4_column_error(
+        "D1_ERROR: no such column: winner_nip05"
+    ));
+    assert!(!is_missing_reel_mp4_column_error(
+        "D1_ERROR: database is locked"
+    ));
+
+    for sql in [
+        recent_completed_runs_without_reel_mp4_sql(),
+        SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL,
+        award_run_by_key_without_reel_mp4_sql(),
+    ] {
+        assert!(
+            !sql.contains("reel_mp4_url"),
+            "fallback query must omit reel_mp4_url: {sql}"
+        );
+        assert!(sql.contains("FROM award_runs WHERE"));
+    }
+}
+
+#[test]
+fn d1_update_changed_row_surfaces_unsuccessful_writes_as_repository_errors() {
+    assert_eq!(d1_update_changed_row(true, None, Some(1)).unwrap(), true);
+    assert_eq!(d1_update_changed_row(true, None, Some(0)).unwrap(), false);
+    assert_eq!(d1_update_changed_row(true, None, None).unwrap(), false);
+
+    match d1_update_changed_row(false, Some("D1 write timeout".into()), Some(0)) {
+        Err(AppError::Repository(msg)) => assert_eq!(msg, "D1 write timeout"),
+        other => panic!("expected Repository error, got {other:?}"),
+    }
+    match d1_update_changed_row(false, None, None) {
+        Err(AppError::Repository(msg)) => assert_eq!(msg, "D1 update failed"),
+        other => panic!("expected default Repository error, got {other:?}"),
+    }
 }
 
 #[test]

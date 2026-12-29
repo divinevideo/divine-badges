@@ -14,7 +14,9 @@ use divine_badges::models::{AwardRun, BadgeDefinitionRecord, DiscordDeliveryClai
 use divine_badges::nostr::SignedNostrEvent;
 use divine_badges::ports::{AwardRepository, PeriodTopVideosClient};
 use divine_badges::profile::DIVINE_BADGES_PROFILE;
-use divine_badges::public_routes::{classify_public_route, PublicAppAsset, PublicRouteMatch};
+use divine_badges::public_routes::{
+    classify_public_route, parse_award_reel_path, PublicAppAsset, PublicRouteMatch,
+};
 use futures::executor::block_on;
 
 #[test]
@@ -203,6 +205,108 @@ fn landing_page_renders_safe_period_video_thumbnails_on_winner_cards() {
     assert!(!html.contains("javascript:alert(1)"));
     assert!(!html.contains("javascript:alert(2)"));
     assert!(!html.contains("Unsafe thumb"));
+}
+
+#[test]
+fn landing_page_renders_share_reel_links_and_video_modal_reel_urls() {
+    let html = render_page(&LandingPageView {
+        sections: vec![
+            AwardHistorySection {
+                slug: "diviner_of_the_day",
+                title: "Diviner of the Day",
+                description: "Daily winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-04-12".into(),
+                    winner_name: "rabble".into(),
+                    winner_picture: None,
+                    profile_url: "https://rabble.divine.video".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+            AwardHistorySection {
+                slug: "diviner_of_the_week",
+                title: "Diviner of the Week",
+                description: "Weekly winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-W51".into(),
+                    winner_name: "imrdaviis".into(),
+                    winner_picture: Some("https://media.divine.video/avatar.png".into()),
+                    profile_url: "https://imrdaviis.divine.video".into(),
+                    win_count: 1,
+                    top_videos: vec![
+                        AwardVideoThumb {
+                            title: "Playable loop".into(),
+                            thumbnail: "https://media.divine.video/thumb1.png".into(),
+                            video_url: "https://divine.video/video/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                            media_url: Some("https://media.divine.video/clip1.mp4".into()),
+                        },
+                        AwardVideoThumb {
+                            title: "Thumbnail only".into(),
+                            thumbnail: "https://media.divine.video/thumb2.png".into(),
+                            video_url: "https://divine.video/video/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                            media_url: None,
+                        },
+                    ],
+                }],
+            },
+            AwardHistorySection {
+                slug: "",
+                title: "Custom",
+                description: "No slug.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "2026-04-12".into(),
+                    winner_name: "no-slug-winner".into(),
+                    winner_picture: None,
+                    profile_url: "https://divine.video/example".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+            AwardHistorySection {
+                slug: "diviner_of_the_month",
+                title: "Diviner of the Month",
+                description: "Monthly winners.",
+                series_url: None,
+                total_unique: 1,
+                entries: vec![AwardHistoryEntry {
+                    period_key: "../evil".into(),
+                    winner_name: "hostile".into(),
+                    winner_picture: None,
+                    profile_url: "https://divine.video/example".into(),
+                    win_count: 1,
+                    top_videos: vec![],
+                }],
+            },
+        ],
+    });
+
+    assert!(html.contains(
+        r#"<a class="reel-pill-link" href="/reel/diviner_of_the_day/2026-04-12">Share reel →</a>"#
+    ));
+    assert!(html.contains(
+        r#"<a class="reel-pill-link" href="/reel/diviner_of_the_week/2026-W51">Share reel →</a>"#
+    ));
+    assert_eq!(
+        html.matches(r#"class="reel-pill-link""#).count(),
+        2,
+        "empty slug and unsafe period_key entries must omit Share reel links"
+    );
+    assert!(html.contains(r#"data-reel-url="/reel/diviner_of_the_week/2026-W51""#));
+    assert_eq!(
+        html.matches(r#"data-reel-url="/reel/diviner_of_the_week/2026-W51""#)
+            .count(),
+        1,
+        "only playable thumb cards with safe media_url should emit data-reel-url"
+    );
+    assert!(!html.contains("/reel//"));
+    assert!(!html.contains("/reel/diviner_of_the_month/"));
 }
 
 #[test]
@@ -478,6 +582,97 @@ fn public_routes_classify_2026_showcase_and_badge_artwork() {
     );
 }
 
+#[test]
+fn classify_public_route_matches_highlight_reel_routes() {
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_day/2026-12-26"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_week/2026-W51"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        classify_public_route("/reel/diviner_of_the_month/2026-11"),
+        PublicRouteMatch::AwardReelPage
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_day/2026-12-26"),
+        Some(("diviner_of_the_day", "2026-12-26"))
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_week/2026-W51"),
+        Some(("diviner_of_the_week", "2026-W51"))
+    );
+    assert_eq!(
+        parse_award_reel_path("/reel/diviner_of_the_month/2026-11"),
+        Some(("diviner_of_the_month", "2026-11"))
+    );
+    assert_eq!(
+        classify_public_route("/reel/2026/1"),
+        PublicRouteMatch::Showcase2026ReelPage(1)
+    );
+    assert_eq!(
+        classify_public_route("/reel/2026/10"),
+        PublicRouteMatch::Showcase2026ReelPage(10)
+    );
+
+    for invalid in [
+        "/reel/2026/0",
+        "/reel/2026/01",
+        "/reel/2026/+1",
+        "/reel/2026/11",
+        "/reel/2026/abc",
+        "/reel/2026/1/extra",
+        "/reel/2026/",
+        "/reel/unknown/2026-12-26",
+        "/reel/diviner_of_the_day/",
+        "/reel/diviner_of_the_day/..",
+        "/reel/diviner_of_the_day/2026-12-26/extra",
+    ] {
+        assert_eq!(
+            classify_public_route(invalid),
+            PublicRouteMatch::NotFound,
+            "expected NotFound for {invalid}"
+        );
+        assert_eq!(
+            parse_award_reel_path(invalid),
+            None,
+            "expected None from parse_award_reel_path for {invalid}"
+        );
+    }
+
+    assert_eq!(
+        classify_public_route("/app/views/reel.js"),
+        PublicRouteMatch::AppAsset(PublicAppAsset::ViewsReelJs)
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_day/2026-12-26"),
+        PublicRouteMatch::AwardReelApi
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_week/2026-W51"),
+        PublicRouteMatch::AwardReelApi
+    );
+    assert_eq!(
+        classify_public_route("/api/reels/diviner_of_the_month/2026-11"),
+        PublicRouteMatch::AwardReelApi
+    );
+    for invalid_api in [
+        "/api/reels/unknown/2026-12-26",
+        "/api/reels/2026/1",
+        "/api/reels/diviner_of_the_day/",
+        "/api/reels/diviner_of_the_day/..",
+        "/api/reels/diviner_of_the_day/2026-12-26/extra",
+    ] {
+        assert_eq!(
+            classify_public_route(invalid_api),
+            PublicRouteMatch::NotFound,
+            "expected NotFound for {invalid_api}"
+        );
+    }
+}
+
 fn completed_winner_run(slug: &str, period_key: &str, pubkey: &str, name: &str) -> AwardRun {
     let mut run = AwardRun::completed(slug, period_key, "daily", "evt1");
     run.winner_pubkey = Some(pubkey.to_string());
@@ -534,6 +729,20 @@ impl AwardRepository for StubRunsRepo {
             .into_iter()
             .take(limit)
             .collect())
+    }
+    async fn load_completed_run_for_period(
+        &self,
+        award_slug: &str,
+        period_key: &str,
+    ) -> Result<Option<AwardRun>, AppError> {
+        Ok(self
+            .runs_by_slug
+            .get(award_slug)
+            .and_then(|runs| runs.iter().find(|run| run.period_key == period_key))
+            .cloned())
+    }
+    async fn record_reel_mp4_url(&self, _: &str, _: &str, _: &str) -> Result<bool, AppError> {
+        unimplemented!()
     }
     async fn mark_fetch_failed(&self, _: &str, _: &str, _: &str) -> Result<AwardRun, AppError> {
         unimplemented!()
