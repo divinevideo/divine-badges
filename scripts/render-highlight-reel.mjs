@@ -805,7 +805,7 @@ export function probeMedia(filePath) {
   const output = execFileSync(
     "ffprobe",
     ["-v", "error", "-show_streams", "-show_format", "-of", "json", filePath],
-    { encoding: "utf8" }
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
   );
   const parsed = JSON.parse(output);
   const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
@@ -1412,10 +1412,11 @@ async function downloadToFile(url, destPath) {
   return destPath;
 }
 
-async function renderReelFromSpec({
+export async function renderReelFromSpec({
   spec,
   outputPath,
   badgePath = null,
+  allowLocalPaths = false,
 }) {
   const workDir = mkdtempSync(join(tmpdir(), "divine-reel-cli-"));
   try {
@@ -1431,8 +1432,24 @@ async function renderReelFromSpec({
         } catch (err) {
           console.warn(`warning: skipping avatar download: ${err.message}`);
         }
-      } else if (existsSync(rawPicture)) {
+      } else if (allowLocalPaths && existsSync(rawPicture)) {
         avatarPath = rawPicture;
+      } else {
+        console.warn(
+          `warning: ignoring non-HTTPS avatar path: ${String(rawPicture)}`
+        );
+      }
+    }
+
+    if (avatarPath) {
+      const magickBin = resolveMagickBin();
+      try {
+        avatarPath = flattenAvatarFirstFrame(magickBin, avatarPath, workDir);
+      } catch (err) {
+        console.warn(
+          `warning: skipping invalid avatar (${String(rawPicture)}): ${err.message}`
+        );
+        avatarPath = null;
       }
     }
 
@@ -1449,20 +1466,45 @@ async function renderReelFromSpec({
       const video = videos[i];
       const mediaUrl = video?.media_url || video?.mediaUrl || video?.path || null;
       if (!mediaUrl) continue;
+
+      let candidatePath = null;
       if (isSafeHttpsUrl(mediaUrl)) {
         try {
-          const downloaded = await downloadToFile(
+          candidatePath = await downloadToFile(
             mediaUrl,
             join(workDir, `source-clip-${i}.mp4`)
           );
-          clipPaths.push(downloaded);
         } catch (err) {
           console.warn(
             `warning: skipping clip #${i + 1} (${mediaUrl}): ${err.message}`
           );
+          continue;
         }
-      } else if (existsSync(mediaUrl)) {
-        clipPaths.push(mediaUrl);
+      } else if (allowLocalPaths && existsSync(mediaUrl)) {
+        candidatePath = mediaUrl;
+      } else {
+        console.warn(
+          `warning: ignoring non-HTTPS clip #${i + 1} path: ${String(mediaUrl)}`
+        );
+        continue;
+      }
+
+      try {
+        const info = probeMedia(candidatePath);
+        if (info.hasVideo !== true || !(info.durationSec > 0)) {
+          console.warn(
+            `warning: skipping clip #${i + 1} (${mediaUrl}): missing video stream or zero duration`
+          );
+          continue;
+        }
+        clipPaths.push(candidatePath);
+      } catch (err) {
+        if (err?.code === "ENOENT") {
+          throw err;
+        }
+        console.warn(
+          `warning: skipping corrupt clip #${i + 1} (${mediaUrl}): ${err.message}`
+        );
       }
     }
 
@@ -1681,6 +1723,53 @@ async function processAwardPeriod({
   }
 }
 
+export async function runLatestMissing({
+  badgesBase = DEFAULT_BADGES_BASE,
+  outDir = null,
+  blossomEndpoint = DEFAULT_BLOSSOM_ENDPOINT,
+  upload = false,
+  writeback = false,
+  processAwardPeriodFn = processAwardPeriod,
+} = {}) {
+  const base = badgesBase.replace(/\/+$/, "");
+  if (outDir) {
+    mkdirSync(outDir, { recursive: true });
+  }
+  const results = [];
+  const errors = [];
+  for (const awardSlug of RECURRING_AWARD_SLUGS) {
+    try {
+      const winners = await fetchJson(
+        `${base}/api/awards/${encodeURIComponent(awardSlug)}/winners?offset=0&limit=1`
+      );
+      const latestPeriod = winners?.entries?.[0]?.period_key;
+      if (!latestPeriod) {
+        console.log(`No winners found yet for ${awardSlug}`);
+        continue;
+      }
+      const outPath = outDir
+        ? join(outDir, `${awardSlug}-${latestPeriod}.mp4`)
+        : null;
+      const outcome = await processAwardPeriodFn({
+        awardSlug,
+        periodKey: latestPeriod,
+        outputPath: outPath,
+        badgesBase,
+        blossomEndpoint,
+        upload,
+        writeback,
+        skipIfPresent: true,
+      });
+      results.push(outcome);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`error: failed processing ${awardSlug}: ${message}`);
+      errors.push({ awardSlug, error: message });
+    }
+  }
+  return { results, errors };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -1693,7 +1782,11 @@ async function main() {
       throw new Error("--input requires --output <out.mp4>");
     }
     const spec = JSON.parse(readFileSync(opts.input, "utf8"));
-    await renderReelFromSpec({ spec, outputPath: opts.output });
+    await renderReelFromSpec({
+      spec,
+      outputPath: opts.output,
+      allowLocalPaths: true,
+    });
     const summary = { outputPath: opts.output };
     if (opts.upload) {
       const uploaded = await uploadMp4ToBlossom({
@@ -1763,36 +1856,21 @@ async function main() {
   }
 
   if (opts.latestMissing) {
-    const base = opts.badgesBase.replace(/\/+$/, "");
-    if (opts.outDir) {
-      mkdirSync(opts.outDir, { recursive: true });
-    }
-    const results = [];
-    for (const awardSlug of RECURRING_AWARD_SLUGS) {
-      const winners = await fetchJson(
-        `${base}/api/awards/${encodeURIComponent(awardSlug)}/winners?offset=0&limit=1`
-      );
-      const latestPeriod = winners?.entries?.[0]?.period_key;
-      if (!latestPeriod) {
-        console.log(`No winners found yet for ${awardSlug}`);
-        continue;
-      }
-      const outPath = opts.outDir
-        ? join(opts.outDir, `${awardSlug}-${latestPeriod}.mp4`)
-        : null;
-      const outcome = await processAwardPeriod({
-        awardSlug,
-        periodKey: latestPeriod,
-        outputPath: outPath,
-        badgesBase: opts.badgesBase,
-        blossomEndpoint: opts.blossomEndpoint,
-        upload: opts.upload,
-        writeback: opts.writeback,
-        skipIfPresent: true,
-      });
-      results.push(outcome);
-    }
+    const { results, errors } = await runLatestMissing({
+      badgesBase: opts.badgesBase,
+      outDir: opts.outDir,
+      blossomEndpoint: opts.blossomEndpoint,
+      upload: opts.upload,
+      writeback: opts.writeback,
+    });
     console.log(JSON.stringify(results, null, 2));
+    if (errors.length > 0) {
+      throw new Error(
+        `Failed processing ${errors.length} award slug(s): ${errors
+          .map((entry) => entry.awardSlug)
+          .join(", ")}`
+      );
+    }
     return;
   }
 

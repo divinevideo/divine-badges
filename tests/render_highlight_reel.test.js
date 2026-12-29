@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -21,6 +22,8 @@ import {
   decodeNsec,
   derivePublicKeyHex,
   renderReelFromLocalClips,
+  renderReelFromSpec,
+  runLatestMissing,
   sanitizeMagickText,
   schnorrSignHex,
   schnorrVerifyHex,
@@ -512,3 +515,226 @@ test(
     }
   }
 );
+
+test(
+  "integration: renderReelFromSpec skips corrupt local/downloaded avatar and clips and ignores local paths in remote mode",
+  {
+    skip: !(
+      hasCommand("ffmpeg") &&
+      hasCommand("ffprobe") &&
+      (hasCommand("magick") || hasCommand("convert"))
+    ),
+  },
+  async () => {
+    const workDir = mkdtempSync(join(tmpdir(), "divine-reel-resilience-"));
+    const originalFetch = globalThis.fetch;
+    try {
+      const validClip = join(workDir, "valid-clip.mp4");
+      const corruptClip = join(workDir, "corrupt-clip.mp4");
+      const audioOnlyClip = join(workDir, "audio-only.m4a");
+      const corruptAvatar = join(workDir, "corrupt-avatar.png");
+      const validAvatar = join(workDir, "valid-avatar.png");
+
+      execFileSync(
+        "ffmpeg",
+        [
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=#27C58B:s=720x1280:r=30:d=2.0",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-an",
+          validClip,
+        ],
+        { stdio: "pipe" }
+      );
+
+      execFileSync(
+        "ffmpeg",
+        [
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=frequency=440:sample_rate=44100:duration=1.5",
+          "-c:a",
+          "aac",
+          audioOnlyClip,
+        ],
+        { stdio: "pipe" }
+      );
+
+      writeFileSync(corruptClip, "<html>502 Bad Gateway</html>");
+      writeFileSync(corruptAvatar, "<html>Not an image</html>");
+
+      const magickBin = hasCommand("magick") ? "magick" : "convert";
+      execFileSync(
+        magickBin,
+        ["-size", "128x128", "xc:#FFF140", "-depth", "8", validAvatar],
+        { stdio: "pipe" }
+      );
+
+      // 1) Local input mode (--input): corrupt local avatar + corrupt/audio-only clips are skipped,
+      // remaining valid clip produces a valid MP4.
+      const localOutMp4 = join(workDir, "local-resilient.mp4");
+      const localRes = await renderReelFromSpec({
+        spec: {
+          award_title: "Diviner of the Day",
+          period_label: "2026-12-28",
+          creator_name: "Resilient Creator",
+          handle: "@resilient.divine.video",
+          creator_picture: corruptAvatar,
+          videos: [
+            { media_url: corruptClip },
+            { media_url: audioOnlyClip },
+            { media_url: validClip },
+          ],
+        },
+        outputPath: localOutMp4,
+        allowLocalPaths: true,
+      });
+
+      assert.equal(localRes.clipCount, 1);
+      assert.equal(localRes.segmentCount, 3);
+      assert.ok(existsSync(localOutMp4));
+      const localProbe = JSON.parse(
+        execFileSync(
+          "ffprobe",
+          ["-v", "error", "-show_streams", "-show_format", "-of", "json", localOutMp4],
+          { encoding: "utf8" }
+        )
+      );
+      const localVideo = localProbe.streams.find((s) => s.codec_type === "video");
+      assert.equal(localVideo?.codec_name, "h264");
+      assert.equal(localVideo?.width, 1080);
+      assert.equal(localVideo?.height, 1920);
+
+      // 2) Remote downloaded media returning HTTP 200 HTML error bytes for avatar & clip
+      const validClipBytes = readFileSync(validClip);
+      globalThis.fetch = async (url) => {
+        if (url === "https://example.test/corrupt-avatar.png") {
+          return new Response("<html>502 Bad Gateway</html>", {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          });
+        }
+        if (url === "https://example.test/corrupt-clip.mp4") {
+          return new Response("<html>Not a video</html>", {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          });
+        }
+        if (url === "https://example.test/valid-clip.mp4") {
+          return new Response(validClipBytes, {
+            status: 200,
+            headers: { "content-type": "video/mp4" },
+          });
+        }
+        throw new Error(`unexpected fetch URL: ${url}`);
+      };
+
+      const downloadedOutMp4 = join(workDir, "downloaded-resilient.mp4");
+      const downloadedRes = await renderReelFromSpec({
+        spec: {
+          award_title: "Diviner of the Week",
+          period_label: "2026-W52",
+          creator_name: "Remote Creator",
+          handle: "@remote.divine.video",
+          creator_picture: "https://example.test/corrupt-avatar.png",
+          videos: [
+            { media_url: "https://example.test/corrupt-clip.mp4" },
+            { media_url: "https://example.test/valid-clip.mp4" },
+          ],
+        },
+        outputPath: downloadedOutMp4,
+      });
+
+      assert.equal(downloadedRes.clipCount, 1);
+      assert.equal(downloadedRes.segmentCount, 3);
+      assert.ok(existsSync(downloadedOutMp4));
+
+      // 3) Remote mode (allowLocalPaths: false) ignores local file paths in creator_picture and videos[].media_url
+      const remoteIgnoredMp4 = join(workDir, "remote-ignores-local.mp4");
+      const remoteIgnoredRes = await renderReelFromSpec({
+        spec: {
+          award_title: "Diviner of the Month",
+          period_label: "2026-12",
+          creator_name: "No Local Fallback",
+          handle: "@nolocal.divine.video",
+          creator_picture: validAvatar,
+          videos: [{ media_url: validClip }],
+        },
+        outputPath: remoteIgnoredMp4,
+      });
+
+      assert.equal(remoteIgnoredRes.clipCount, 0);
+      assert.equal(remoteIgnoredRes.segmentCount, 2);
+      const ignoredProbe = JSON.parse(
+        execFileSync(
+          "ffprobe",
+          ["-v", "error", "-show_format", "-of", "json", remoteIgnoredMp4],
+          { encoding: "utf8" }
+        )
+      );
+      const ignoredDur = Number(ignoredProbe.format.duration);
+      assert.ok(
+        ignoredDur >= 3.2 && ignoredDur <= 4.1,
+        `expected ~3.65s intro+outro duration when local clip is ignored, got ${ignoredDur}s`
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+);
+
+test("runLatestMissing isolates per-slug failures and continues remaining award slugs", async () => {
+  const originalFetch = globalThis.fetch;
+  const attemptedWinners = [];
+  const processedSlugs = [];
+
+  try {
+    globalThis.fetch = async (url) => {
+      attemptedWinners.push(url);
+      if (url.includes("/api/awards/diviner_of_the_day/winners")) {
+        return new Response("upstream failure", { status: 500 });
+      }
+      if (url.includes("/api/awards/diviner_of_the_week/winners")) {
+        return new Response(
+          JSON.stringify({ entries: [{ period_key: "2026-W52" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/awards/diviner_of_the_month/winners")) {
+        return new Response(
+          JSON.stringify({ entries: [{ period_key: "2026-12" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    };
+
+    const { results, errors } = await runLatestMissing({
+      badgesBase: "https://badges.divine.video",
+      processAwardPeriodFn: async ({ awardSlug, periodKey }) => {
+        processedSlugs.push(`${awardSlug}/${periodKey}`);
+        return { skipped: true, awardSlug, periodKey, reelMp4Url: "https://media.divine.video/ok.mp4" };
+      },
+    });
+
+    assert.equal(attemptedWinners.length, 3);
+    assert.deepEqual(processedSlugs, [
+      "diviner_of_the_week/2026-W52",
+      "diviner_of_the_month/2026-12",
+    ]);
+    assert.equal(results.length, 2);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].awardSlug, "diviner_of_the_day");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
