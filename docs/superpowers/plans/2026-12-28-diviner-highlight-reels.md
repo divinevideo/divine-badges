@@ -167,35 +167,44 @@
 
 ---
 
-### Task 4: Worker Wiring & Launch-Gate Enforcement (`src/worker_entry.rs`)
+### Task 4: Worker Wiring, Reel JSON API, Admin Writeback & Launch-Gate Enforcement (`src/worker_entry.rs`)
 
 **Files:**
+- Modify: `src/public_routes.rs`
+- Modify: `src/ports.rs`
+- Modify: `src/repository.rs`
+- Modify: `src/historical_awards.rs`
 - Modify: `src/worker_entry.rs`
-- Test: `tests/reel_page_tests.rs`
+- Test: `tests/reel_page_tests.rs`, `tests/landing_page_tests.rs`, `tests/repository_sql_tests.rs`, `tests/use_case_tests.rs`
 
 **Interfaces:**
 - Consumes:
-  - `PublicRouteMatch::{AwardReelPage, Showcase2026ReelPage}`, `PublicAppAsset::ViewsReelJs`, `parse_award_reel_path`
-  - `build_award_reel_view`, `build_showcase_2026_reel_view`, `render_reel_page`
-  - `HistoricalAwardRepository`
-  - `embedded_showcase_2026`, `is_authorized_admin`
+  - `PublicRouteMatch::{AwardReelPage, Showcase2026ReelPage}`, `parse_award_reel_path`
+  - `build_award_reel_view`, `build_showcase_2026_reel_view`, `render_reel_page` (`HighlightReelView` derives `Serialize`)
+  - `HistoricalAwardRepository`, `embedded_showcase_2026`, `is_authorized_admin`
+- Produces:
+  - `PublicAppAsset::ViewsReelJs` matching `/app/views/reel.js`
+  - `PublicRouteMatch::AwardReelApi` matching `/api/reels/<award_slug>/<period_key>` (plus `parse_award_reel_api_path`)
+  - `AwardRepository::record_reel_mp4_url(&self, award_slug: &str, period_key: &str, reel_mp4_url: &str) -> Result<bool, AppError>` (`UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'`)
+  - `POST /admin/awards/<award_slug>/<period_key>/reel-mp4` (requires `Authorization: Bearer <ADMIN_TOKEN>`, validates `{"reel_mp4_url": "https://..."}` strictly, persists to D1, returns `200` JSON or `404` if completed run not found)
 
-- [ ] **Step 1: Add pure gate/URL helper test in `tests/reel_page_tests.rs`**
-  - Assert `parse_award_reel_path` extracts valid `(slug, period_key)` pairs and rejects path traversal (`../`), extra segments, or unknown slugs.
-  - Assert `showcase_2026_reel_is_public(snapshot, now)` matches `snapshot.is_public_at(now)` (false at `2026-12-31T10:59:59Z`, true when `Final` at `2026-12-31T11:00:00Z`).
+- [ ] **Step 1: Add pure gate/URL/API/SQL helper tests**
+  - In `tests/landing_page_tests.rs`: assert `/app/views/reel.js` -> `PublicAppAsset::ViewsReelJs`, `/api/reels/diviner_of_the_day/2026-12-26` -> `PublicRouteMatch::AwardReelApi`, and invalid slugs/paths -> `NotFound`.
+  - In `tests/reel_page_tests.rs`: assert `parse_award_reel_api_path` and `parse_admin_award_reel_mp4_path` extract `(slug, period_key)` cleanly and reject traversal/unknown slugs; assert `validate_reel_mp4_url` accepts valid HTTPS and rejects `http:`, `javascript:`, whitespace, credentials; assert `showcase_2026_reel_is_public` matches `snapshot.is_public_at(now)`.
+  - In `tests/repository_sql_tests.rs`: assert `UPDATE_AWARD_REEL_MP4_URL_SQL` updates `reel_mp4_url` scoped to `award_slug`, `period_key`, and `status = 'completed'`.
 
-- [ ] **Step 2: Wire routes in `src/worker_entry.rs`**
-  - Serve `(Method::Get, PublicRouteMatch::AwardReelPage) => serve_award_reel(req, env).await` using `HistoricalAwardRepository::new(D1AwardRepository::new(database))`, returning `404` (`no-store`) when `build_award_reel_view` returns `None`.
-  - Serve `(Method::Get, PublicRouteMatch::Showcase2026ReelPage(rank)) => serve_showcase_2026_reel(req, env, rank).await`, applying the exact same `is_public_at(SystemClock.now())` + `is_authorized_admin(&req, &env)` gate and `cache-control` / `vary` headers as `serve_showcase_2026`.
-  - Serve `PublicAppAsset::ViewsReelJs => APP_VIEWS_REEL_JS`.
+- [ ] **Step 2: Wire routes and D1 writeback**
+  - Add `PublicAppAsset::ViewsReelJs`, `PublicRouteMatch::AwardReelApi`, `parse_award_reel_api_path`, and `parse_admin_award_reel_mp4_path` in `src/public_routes.rs`.
+  - Add `record_reel_mp4_url` to `AwardRepository`, `D1AwardRepository`, `HistoricalAwardRepository`, and test stubs; derive `Serialize` on `HighlightReelView`.
+  - Wire `AwardReelPage`, `AwardReelApi`, `Showcase2026ReelPage(rank)`, `ViewsReelJs`, and `POST /admin/awards/<slug>/<period>/reel-mp4` in `src/worker_entry.rs` (keeping strict `is_public_at` + `is_authorized_admin` gating on `/reel/2026/<rank>` and `is_authorized_admin` on the admin POST).
 
 - [ ] **Step 3: Run full check + wasm build**
   - Run: `cargo fmt --check && npm run check && npm run check:wasm`
   - Expected: PASS.
 
 - [ ] **Step 4: Commit**
-  - `git add src/worker_entry.rs tests/reel_page_tests.rs`
-  - `git commit -m "feat(reels): wire award and gated 2026 highlight reel routes in Worker"`
+  - `git add src/ tests/`
+  - `git commit -m "feat(reels): wire reel pages, reel JSON API, admin MP4 writeback, and 2026 launch gate"`
 
 ---
 
@@ -236,44 +245,56 @@
 
 ---
 
-### Task 6: 9:16 Stitched MP4 Highlight Reel Renderer (`scripts/render-highlight-reel.mjs`)
+### Task 6: 9:16 Stitched MP4 Highlight Reel Renderer + Automated Workflow
 
 **Files:**
 - Create: `scripts/render-highlight-reel.mjs`
 - Create: `tests/render_highlight_reel.test.js`
-- Modify: `README.md` (document reel rendering & optional Blossom upload usage)
+- Create: `.github/workflows/render-highlight-reels.yml`
+- Modify: `README.md` (document reel rendering, fetch-by-period, optional Blossom upload, and automated workflow)
 
 **Interfaces:**
+- Consumes:
+  - `GET /api/reels/<award_slug>/<period_key>` and `POST /admin/awards/<award_slug>/<period_key>/reel-mp4` (Task 4)
+  - `data/showcase_2026.json` and `assets/badges/*.png` / `assets/avatar.png`
 - Produces:
-  - CLI: `node scripts/render-highlight-reel.mjs --input <reel.json> --output <out.mp4>` and `--showcase-2026 [--rank <1..10>] --out-dir <dir>` (plus optional `--upload` using BUD-02 `PUT https://media.divine.video/upload` with env `NOSTR_ISSUER_NSEC` / `BLOSSOM_ENDPOINT`).
+  - CLI:
+    - `node scripts/render-highlight-reel.mjs --input <reel.json> --output <out.mp4>`
+    - `node scripts/render-highlight-reel.mjs --showcase-2026 [--rank <1..10>] --out-dir <dir>`
+    - `node scripts/render-highlight-reel.mjs --award <slug> --period <period_key> --output <out.mp4> [--badges-base https://badges.divine.video]`
+    - Optional `--upload` (BUD-02 `PUT https://media.divine.video/upload` with env `NOSTR_ISSUER_NSEC`) and `--writeback` (POSTs the Blossom URL to `POST /admin/awards/<slug>/<period>/reel-mp4` with env `ADMIN_TOKEN`).
   - Exported testable helpers:
-    - `buildIntroMagickArgs({ awardTitle, periodLabel, creatorName, handle, outPng })`
-    - `buildOutroMagickArgs({ handle, reelUrl, outPng })`
-    - `buildClipNormalizeArgs({ inputPath, outputPath, hasAudio, maxDurationSec })`
-    - `buildConcatArgs({ segmentPaths, outputPath })`
-    - `renderReelFromLocalClips({ spec, clipPaths, outputPath, workDir })`
+    - `buildIntroMagickArgs({ awardTitle, periodLabel, creatorName, handle, avatarPath, badgePath, outPng })`
+    - `buildWatermarkMagickArgs({ awardTitle, outPng })`
+    - `buildOutroMagickArgs({ handle, reelUrl, badgePath, outPng })`
+    - `buildClipNormalizeArgs({ inputPath, watermarkPng, outputPath, hasAudio, maxDurationSec })`
+    - `buildXfadeConcatArgs({ segmentSpecs, outputPath, transitionSec })`
+    - `renderReelFromLocalClips({ spec, clipPaths, avatarPath, badgePath, outputPath, workDir })`
+  - `.github/workflows/render-highlight-reels.yml`: scheduled daily + `workflow_dispatch` (with optional `award_slug` / `period_key` inputs) installing `ffmpeg` + `imagemagick`, rendering and uploading any recent award missing `reel_mp4_url`, and writing `reel_mp4_url` back via `ADMIN_TOKEN` (skipping cleanly when secrets are absent).
 
 - [ ] **Step 1: Write failing tests in `tests/render_highlight_reel.test.js`**
-  - Test argument builders: verify 1080×1920 geometry, `anullsrc` added when `hasAudio === false`, `aac` 48kHz stereo + `libx264` `yuv420p` `+faststart` flags, and safe sanitization of titles/handles (no shell injection; uses `execFileSync` with argv arrays, never shell interpolation).
-  - Integration test (runs when `ffmpeg` and `magick` are on `PATH`): generate two tiny synthetic local test MP4s (one silent 720×1280 24fps, one 1080×1920 30fps with sine-wave audio), run `renderReelFromLocalClips`, and assert via `ffprobe` that the output MP4 exists, has `1080x1920` `h264` video stream + `aac` audio stream, and duration is ~6–10 seconds!
+  - Test argument builders: verify 1080×1920 geometry, circular avatar & badge compositing args on intro card, watermark PNG overlay filter on clip normalization, `anullsrc` added when `hasAudio === false`, `xfade` + `acrossfade` filter graph across multi-segment chains (and straight concat fallback for single/short segments), `aac` 48kHz stereo + `libx264` `yuv420p` `+faststart` flags, and safe argv-array execution (never shell interpolation).
+  - Test workflow structure (`.github/workflows/render-highlight-reels.yml` parses cleanly, runs on `schedule` and `workflow_dispatch`, uses `scripts/render-highlight-reel.mjs`, guards secrets).
+  - Integration test (runs when `ffmpeg` and `magick` are on `PATH`): generate two tiny synthetic local test MP4s (one silent 720×1280 24fps, one 1080×1920 30fps with sine-wave audio) plus a synthetic local avatar PNG, run `renderReelFromLocalClips`, and assert via `ffprobe` that the output MP4 exists, has `1080x1920` `h264` video stream + `aac` audio stream, and expected duration with transitions!
 
 - [ ] **Step 2: Run JS test to verify it fails**
   - Run: `node --test tests/render_highlight_reel.test.js`
   - Expected: FAIL (`scripts/render-highlight-reel.mjs` missing).
 
-- [ ] **Step 3: Implement `scripts/render-highlight-reel.mjs` and document in `README.md`**
+- [ ] **Step 3: Implement `scripts/render-highlight-reel.mjs`, `.github/workflows/render-highlight-reels.yml`, and `README.md` docs**
   - Use `execFileSync` exclusively (never `exec` / shell strings).
-  - Render 1080×1920 Divine-branded intro PNG (dark green `#07241B` background, yellow pill badge, bold creator name, period label) and outro PNG (`divine.video` + reel URL) using `magick`, then turn each into a 2.0s 1080×1920 30fps H.264 + silent AAC segment.
-  - Probe each downloaded/local clip with `ffprobe` for audio stream presence, normalize every clip to `1080x1920` (`scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#07241B,setsar=1,fps=30`), cap each clip at `6.5s`, pad missing audio with `anullsrc=r=48000:cl=stereo`, and concatenate with `-movflags +faststart`.
-  - Support `--showcase-2026` to read `data/showcase_2026.json` directly and render vertical reels for any/all Top 10 creators (saving to `--out-dir` and optionally uploading via BUD-02 when `--upload` is passed).
+  - Render 1080×1920 Divine-branded intro PNG (dark green `#07241B`, circular avatar if provided, local badge artwork PNG, yellow award pill, creator name, handle, period), transparent watermark pill PNG (`<Award Title> · divine.video`), and outro PNG (`divine.video` + reel URL) via `magick`.
+  - Normalize every clip to 1080×1920 @ 30fps with watermark `overlay`, `6.5s` cap, and `anullsrc` fallback for silent clips.
+  - Stitch intro → clips → outro with 0.35s `xfade` + `acrossfade` transitions (`-movflags +faststart`).
+  - Support `--input`, `--showcase-2026`, `--award` + `--period`, `--upload` (BUD-02 Blossom PUT), and `--writeback` (`POST /admin/awards/<slug>/<period>/reel-mp4`).
 
 - [ ] **Step 4: Run full test suite**
   - Run: `npm run check && npm run check:wasm`
   - Expected: PASS (including the live `ffmpeg` + `magick` + `ffprobe` MP4 synthesis test!).
 
 - [ ] **Step 5: Commit**
-  - `git add scripts/render-highlight-reel.mjs tests/render_highlight_reel.test.js README.md`
-  - `git commit -m "feat(reels): add 9:16 MP4 highlight reel renderer with ffmpeg and ImageMagick"`
+  - `git add scripts/render-highlight-reel.mjs tests/render_highlight_reel.test.js .github/workflows/render-highlight-reels.yml README.md`
+  - `git commit -m "feat(reels): add 9:16 MP4 highlight reel renderer and automated workflow"`
 
 ---
 
