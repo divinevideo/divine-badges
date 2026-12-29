@@ -17,6 +17,7 @@ pub mod ports;
 pub mod profile;
 pub mod public_routes;
 pub mod quests;
+pub mod reel_page;
 #[cfg(target_arch = "wasm32")]
 pub mod relay_client;
 pub mod repository;
