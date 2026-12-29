@@ -1,3 +1,4 @@
+use crate::error::AppError;
 use crate::models::AwardRun;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11,6 +12,19 @@ pub enum AwardRunSqlValue {
 pub fn is_d1_safe_integer(value: i64) -> bool {
     const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
     (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&value)
+}
+
+pub fn d1_update_changed_row(
+    success: bool,
+    error: Option<String>,
+    changes: Option<usize>,
+) -> Result<bool, AppError> {
+    if !success {
+        return Err(AppError::Repository(
+            error.unwrap_or_else(|| "D1 update failed".into()),
+        ));
+    }
+    Ok(changes.unwrap_or(0) > 0)
 }
 
 pub fn award_run_unique_index_sql() -> &'static str {
@@ -570,12 +584,14 @@ mod d1_repository {
                 .run()
                 .await
                 .map_err(repository_error)?;
+            if !result.success() {
+                return crate::repository::d1_update_changed_row(false, result.error(), None);
+            }
             let changes = result
                 .meta()
                 .map_err(repository_error)?
-                .and_then(|meta| meta.changes)
-                .unwrap_or(0);
-            Ok(result.success() && changes > 0)
+                .and_then(|meta| meta.changes);
+            crate::repository::d1_update_changed_row(true, None, changes)
         }
 
         async fn mark_fetch_failed(

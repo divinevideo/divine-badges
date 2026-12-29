@@ -100,7 +100,7 @@ mod wasm_entry {
             (Method::Post, _) if parse_admin_award_reel_mp4_path(path.as_str()).is_some() => {
                 record_award_reel_mp4_route(req, env).await
             }
-            _ => Response::error("Not Found", 404),
+            _ => not_found_no_store(),
         }
     }
 
