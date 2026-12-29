@@ -1,13 +1,15 @@
 use divine_badges::error::AppError;
 use divine_badges::models::AwardRun;
 use divine_badges::repository::{
-    award_run_by_key_sql, award_run_insert_bindings, award_run_unique_index_sql,
-    claim_discord_delivery_sql, claim_prepared_award_bindings, claim_prepared_award_sql,
-    claim_winner_bindings, claim_winner_sql, d1_update_changed_row, is_d1_safe_integer,
-    mark_award_failed_sql, mark_awarded_sql, mark_completed_sql, mark_definition_failed_sql,
-    mark_discord_pending_sql, mark_fetch_failed_sql, mark_preparation_failed_sql,
-    mark_skipped_inactive_sql, recent_completed_runs_sql, save_badge_definition_sql,
-    upsert_award_run_sql, AwardRunSqlValue, SELECT_COMPLETED_RUN_BY_PERIOD_SQL,
+    award_run_by_key_sql, award_run_by_key_without_reel_mp4_sql, award_run_insert_bindings,
+    award_run_unique_index_sql, claim_discord_delivery_sql, claim_prepared_award_bindings,
+    claim_prepared_award_sql, claim_winner_bindings, claim_winner_sql, d1_update_changed_row,
+    is_d1_safe_integer, is_missing_reel_mp4_column_error, mark_award_failed_sql, mark_awarded_sql,
+    mark_completed_sql, mark_definition_failed_sql, mark_discord_pending_sql,
+    mark_fetch_failed_sql, mark_preparation_failed_sql, mark_skipped_inactive_sql,
+    recent_completed_runs_sql, recent_completed_runs_without_reel_mp4_sql,
+    save_badge_definition_sql, upsert_award_run_sql, AwardRunSqlValue,
+    SELECT_COMPLETED_RUN_BY_PERIOD_SQL, SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL,
     UPDATE_AWARD_REEL_MP4_URL_SQL,
 };
 use divine_badges::state::AwardRunStatus;
@@ -99,6 +101,34 @@ fn award_reel_mp4_url_migration_and_period_query_select_reel_mp4_url() {
         UPDATE_AWARD_REEL_MP4_URL_SQL,
         "UPDATE award_runs SET reel_mp4_url = ?1, updated_at = ?2 WHERE award_slug = ?3 AND period_key = ?4 AND status = 'completed'"
     );
+}
+
+#[test]
+fn missing_reel_mp4_column_fallback_matches_only_pre_migration_schema_errors() {
+    assert!(is_missing_reel_mp4_column_error(
+        "D1_ERROR: no such column: reel_mp4_url at offset 410"
+    ));
+    assert!(is_missing_reel_mp4_column_error(
+        "SQLITE_ERROR: NO SUCH COLUMN: REEL_MP4_URL"
+    ));
+    assert!(!is_missing_reel_mp4_column_error(
+        "D1_ERROR: no such column: winner_nip05"
+    ));
+    assert!(!is_missing_reel_mp4_column_error(
+        "D1_ERROR: database is locked"
+    ));
+
+    for sql in [
+        recent_completed_runs_without_reel_mp4_sql(),
+        SELECT_COMPLETED_RUN_BY_PERIOD_WITHOUT_REEL_MP4_SQL,
+        award_run_by_key_without_reel_mp4_sql(),
+    ] {
+        assert!(
+            !sql.contains("reel_mp4_url"),
+            "fallback query must omit reel_mp4_url: {sql}"
+        );
+        assert!(sql.contains("FROM award_runs WHERE"));
+    }
 }
 
 #[test]
