@@ -90,9 +90,19 @@ export function resolveFontPath(explicitFontPath = null) {
   return null;
 }
 
+function sanitizedChildEnv() {
+  const env = { ...process.env };
+  delete env.NOSTR_ISSUER_NSEC;
+  delete env.ADMIN_TOKEN;
+  return env;
+}
+
 export function resolveMagickBin() {
   for (const candidate of ["magick", "convert"]) {
-    const probe = spawnSync(candidate, ["-version"], { stdio: "ignore" });
+    const probe = spawnSync(candidate, ["-version"], {
+      stdio: "ignore",
+      env: sanitizedChildEnv(),
+    });
     if (!probe.error && probe.status === 0) {
       return candidate;
     }
@@ -805,7 +815,7 @@ export function probeMedia(filePath) {
   const output = execFileSync(
     "ffprobe",
     ["-v", "error", "-show_streams", "-show_format", "-of", "json", filePath],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: sanitizedChildEnv() }
   );
   const parsed = JSON.parse(output);
   const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
@@ -835,7 +845,7 @@ function flattenAvatarFirstFrame(magickBin, avatarPath, workDir) {
   execFileSync(
     magickBin,
     [`${safeCopy}[0]`, "-auto-orient", "-depth", "8", outPng],
-    { stdio: "pipe" }
+    { stdio: "pipe", env: sanitizedChildEnv() }
   );
   return outPng;
 }
@@ -852,10 +862,16 @@ export function renderReelFromLocalClips({
   maxClipDurationSec = DEFAULT_MAX_CLIP_SEC,
   transitionSec = DEFAULT_TRANSITION_SEC,
   fontPath = null,
+  requireClips = false,
 }) {
   if (!outputPath) {
     throw new Error("renderReelFromLocalClips requires outputPath");
   }
+  const limitedClips = clipPaths.slice(0, MAX_CLIPS);
+  if (requireClips && limitedClips.length === 0) {
+    throw new Error("Refusing to render highlight reel with zero usable clips");
+  }
+  const childEnv = sanitizedChildEnv();
   const magickBin = resolveMagickBin();
   const effectiveWorkDir =
     workDir || mkdtempSync(join(tmpdir(), "divine-reel-work-"));
@@ -885,7 +901,7 @@ export function renderReelFromLocalClips({
         outPng: introPng,
         fontPath,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     execFileSync(
@@ -895,7 +911,7 @@ export function renderReelFromLocalClips({
         outPng: watermarkPng,
         fontPath,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     execFileSync(
@@ -910,7 +926,7 @@ export function renderReelFromLocalClips({
         outPng: outroPng,
         fontPath,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     const introMp4 = join(effectiveWorkDir, "00-intro.mp4");
@@ -923,7 +939,7 @@ export function renderReelFromLocalClips({
         outputPath: introMp4,
         durationSec: introDurationSec,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     execFileSync(
@@ -933,30 +949,43 @@ export function renderReelFromLocalClips({
         outputPath: outroMp4,
         durationSec: outroDurationSec,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     const segmentPaths = [introMp4];
-    const limitedClips = clipPaths.slice(0, MAX_CLIPS);
+    let renderedClipCount = 0;
     for (let i = 0; i < limitedClips.length; i++) {
       const clipPath = limitedClips[i];
-      const info = probeMedia(clipPath);
       const normalizedPath = join(
         effectiveWorkDir,
         `${String(i + 1).padStart(2, "0")}-clip.mp4`
       );
-      execFileSync(
-        "ffmpeg",
-        buildClipNormalizeArgs({
-          inputPath: clipPath,
-          watermarkPng,
-          outputPath: normalizedPath,
-          hasAudio: info.hasAudio,
-          maxDurationSec: maxClipDurationSec,
-        }),
-        { stdio: "pipe" }
-      );
-      segmentPaths.push(normalizedPath);
+      try {
+        const info = probeMedia(clipPath);
+        execFileSync(
+          "ffmpeg",
+          buildClipNormalizeArgs({
+            inputPath: clipPath,
+            watermarkPng,
+            outputPath: normalizedPath,
+            hasAudio: info.hasAudio,
+            maxDurationSec: maxClipDurationSec,
+          }),
+          { stdio: "pipe", env: childEnv }
+        );
+        segmentPaths.push(normalizedPath);
+        renderedClipCount += 1;
+      } catch (err) {
+        if (err?.code === "ENOENT") {
+          throw err;
+        }
+        console.warn(
+          `warning: skipping undecodable clip #${i + 1} (${clipPath}): ${err.message}`
+        );
+      }
+    }
+    if (requireClips && renderedClipCount === 0) {
+      throw new Error("Refusing to render highlight reel with zero usable clips");
     }
     segmentPaths.push(outroMp4);
 
@@ -972,13 +1001,13 @@ export function renderReelFromLocalClips({
         outputPath,
         transitionSec,
       }),
-      { stdio: "pipe" }
+      { stdio: "pipe", env: childEnv }
     );
 
     return {
       outputPath,
       segmentCount: segmentSpecs.length,
-      clipCount: limitedClips.length,
+      clipCount: renderedClipCount,
     };
   } finally {
     if (ownsWorkDir) {
@@ -1417,6 +1446,7 @@ export async function renderReelFromSpec({
   outputPath,
   badgePath = null,
   allowLocalPaths = false,
+  requireClips = false,
 }) {
   const workDir = mkdtempSync(join(tmpdir(), "divine-reel-cli-"));
   try {
@@ -1508,6 +1538,10 @@ export async function renderReelFromSpec({
       }
     }
 
+    if (requireClips && clipPaths.length === 0) {
+      throw new Error("Refusing to render highlight reel with zero usable clips");
+    }
+
     const resolvedBadge =
       badgePath ?? defaultBadgePathForSlug(spec.award_slug || spec.awardSlug, spec.rank);
 
@@ -1532,6 +1566,7 @@ export async function renderReelFromSpec({
       badgePath: resolvedBadge,
       outputPath,
       workDir: join(workDir, "pipeline"),
+      requireClips,
     });
   } finally {
     rmSync(workDir, { recursive: true, force: true });
@@ -1655,7 +1690,7 @@ async function fetchJson(url) {
   return response.json();
 }
 
-async function processAwardPeriod({
+export async function processAwardPeriod({
   awardSlug,
   periodKey,
   outputPath,
@@ -1685,7 +1720,17 @@ async function processAwardPeriod({
     outputPath || join(tempDir, `${awardSlug}-${periodKey}.mp4`);
 
   try {
-    await renderReelFromSpec({ spec, outputPath: targetPath });
+    const requireClips = Boolean(upload || writeback);
+    const rendered = await renderReelFromSpec({
+      spec,
+      outputPath: targetPath,
+      requireClips,
+    });
+    if (requireClips && rendered.clipCount === 0) {
+      throw new Error(
+        `Refusing to publish highlight reel for ${awardSlug}/${periodKey} with zero usable clips`
+      );
+    }
     let uploadedUrl = null;
     if (upload) {
       const uploaded = await uploadMp4ToBlossom({
@@ -1821,7 +1866,11 @@ async function main() {
         opts.outDir,
         `diviner-2026-rank-${String(creator.rank).padStart(2, "0")}.mp4`
       );
-      await renderReelFromSpec({ spec, outputPath: outPath });
+      await renderReelFromSpec({
+        spec,
+        outputPath: outPath,
+        requireClips: Boolean(opts.upload),
+      });
       const row = { rank: creator.rank, outputPath: outPath };
       if (opts.upload) {
         const uploaded = await uploadMp4ToBlossom({

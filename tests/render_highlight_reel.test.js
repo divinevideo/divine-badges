@@ -738,3 +738,85 @@ test("runLatestMissing isolates per-slug failures and continues remaining award 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("runLatestMissing refuses to upload or write back when zero clips are usable", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNsec = process.env.NOSTR_ISSUER_NSEC;
+  const originalToken = process.env.ADMIN_TOKEN;
+  const mutationCalls = [];
+
+  try {
+    process.env.NOSTR_ISSUER_NSEC =
+      "0000000000000000000000000000000000000000000000000000000000000001";
+    process.env.ADMIN_TOKEN = "test-admin-token";
+
+    globalThis.fetch = async (url, init = {}) => {
+      const method = (init.method || "GET").toUpperCase();
+      if (method !== "GET") {
+        mutationCalls.push(`${method} ${url}`);
+        return new Response(JSON.stringify({ url: "https://media.divine.video/bad.mp4" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/api/awards/diviner_of_the_day/winners")) {
+        return new Response(
+          JSON.stringify({ entries: [{ period_key: "2026-12-27" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/awards/diviner_of_the_week/winners")) {
+        return new Response(
+          JSON.stringify({ entries: [{ period_key: "2026-W52" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/awards/diviner_of_the_month/winners")) {
+        return new Response(
+          JSON.stringify({ entries: [{ period_key: "2026-12" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/reels/")) {
+        return new Response(
+          JSON.stringify({
+            award_title: "Diviner of the Day",
+            award_slug: "diviner_of_the_day",
+            period_label: "2026-12-27",
+            creator_name: "Transient Failure Creator",
+            reel_canonical_url: "https://badges.divine.video/reel/diviner_of_the_day/2026-12-27",
+            reel_mp4_url: null,
+            videos: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    };
+
+    const { results, errors } = await runLatestMissing({
+      badgesBase: "https://badges.divine.video",
+      upload: true,
+      writeback: true,
+    });
+
+    assert.equal(results.length, 0);
+    assert.equal(errors.length, 3);
+    assert.deepEqual(mutationCalls, []);
+    for (const entry of errors) {
+      assert.match(entry.error, /zero usable clips/i);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNsec === undefined) {
+      delete process.env.NOSTR_ISSUER_NSEC;
+    } else {
+      process.env.NOSTR_ISSUER_NSEC = originalNsec;
+    }
+    if (originalToken === undefined) {
+      delete process.env.ADMIN_TOKEN;
+    } else {
+      process.env.ADMIN_TOKEN = originalToken;
+    }
+  }
+});
