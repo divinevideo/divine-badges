@@ -7,6 +7,12 @@ routes = [
   { pattern = "badges.divine.video/*", zone_name = "divine.video" }
 ]
 
+[assets]
+binding = "ASSETS"
+run_worker_first = ["/films/countdown.mp4"]
+directory = "./public"
+html_handling = "none"
+
 [build]
 command = "worker-build --release"
 

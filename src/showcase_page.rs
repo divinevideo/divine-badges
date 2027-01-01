@@ -85,39 +85,49 @@ fn render_showcase_2026_page_inner(
             og_image = escape_html(YEAR_2026_BADGE_IMAGE_URL),
         )
     };
-    let has_playable_videos = snapshot.entries.iter().any(|creator| {
-        let limit = if creator.rank == 1 {
-            SHOWCASE_2026_MAX_TOP_VIDEOS
-        } else {
-            3
-        };
-        creator
-            .highlighted_videos()
-            .into_iter()
-            .take(limit)
-            .any(|video| {
-                safe_video_url(creator_base_url, &video.event_id).is_some()
-                    && is_safe_https_image_url(&video.media_url)
-            })
-    });
-    let script_tag = if has_playable_videos {
-        r#"<script type="module" src="/app/views/landing.js"></script>"#
-    } else {
-        ""
-    };
-
+    let countdown = render_countdown_hero(true);
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title>{head_meta}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><div class="splat splat--violet"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a><a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}<header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">2026 Year-End Showcase</span></p><h1>Diviner of the Year 2026<span class="punct">.</span></h1><p class="lede">Ten human creators whose videos sparked the most positive reactions, comments, and reposts across Divine in 2026. No slop. No bots. Real people making real loops.</p></header>{spotlight}{follow_cta}<section class="roster-section"><header class="section-head"><p class="eyebrow eyebrow--pink">The 2026 Class</p><h2>Top 10 Diviners of 2026</h2><p class="deck">Ranked by full-year positive engagement from real people across Divine.</p></header><ol class="roster">{roster_cards}</ol></section><section class="howto"><p class="eyebrow eyebrow--mint">Transparent receipts</p><h2>How 2026 was scored</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Real people reacting positively, commenting, and reposting across the full 2026 UTC calendar year drive the ranking. Negative reactions never help.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not multiply weight, and passive views or loops count for less than active human engagement.</p></li><li><span class="n">3</span><p><b>Active community creators only.</b> Creators must have published an eligible original video in the final 30 days of 2026. Divine staff, Divine HQ, and archived accounts are excluded.</p></li><li><span class="n">4</span><p><b>Verifiable NIP-58 badges.</b> Both {year_badge_name} and {top10_badge_name} are signed on Nostr by the official badges.divine.video issuer.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title>{head_meta}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style>{countdown_style}</head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><div class="splat splat--violet"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><img src="/films/divine.svg" alt="Divine" width="116" height="31"></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a><a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}{countdown}{spotlight}{follow_cta}<section class="roster-section" id="creators"><header class="section-head"><p class="eyebrow eyebrow--pink">The 2026 Class</p><h2>Top 10 Diviners of 2026</h2><p class="deck">Ranked by full-year positive engagement from real people across Divine.</p></header><ol class="roster">{roster_cards}</ol></section><section class="howto"><p class="eyebrow eyebrow--mint">Transparent receipts</p><h2>How 2026 was scored</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Real people reacting positively, commenting, and reposting during the 2026 scoring period (January 1 at 00:00 UTC through December 31 at 11:00 UTC) drive the ranking. Negative reactions never help.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not multiply weight, and passive views or loops count for less than active human engagement.</p></li><li><span class="n">3</span><p><b>Active community creators only.</b> Creators must have published an eligible original video in the final 30 days of 2026. Divine staff, Divine HQ, and archived accounts are excluded.</p></li><li><span class="n">4</span><p><b>Verifiable NIP-58 badges.</b> Both {year_badge_name} and {top10_badge_name} are signed on Nostr by the official badges.divine.video issuer.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Joyscrolling.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main><script type="module" src="/app/views/landing.js"></script></body></html>"#,
         page_title = page_title,
         head_meta = head_meta,
         css = page_css(),
+        countdown_style = COUNTDOWN_STYLE,
         preview_banner = preview_banner,
         spotlight = spotlight,
         follow_cta = follow_cta,
         roster_cards = roster_cards,
         year_badge_name = escape_html(DIVINER_OF_THE_YEAR_2026_AWARD.badge_name),
         top10_badge_name = escape_html(TOP_10_DIVINER_2026_AWARD.badge_name),
-        script_tag = script_tag,
+        countdown = countdown,
+    )
+}
+
+pub(crate) const COUNTDOWN_STYLE: &str = r#"<link rel="stylesheet" href="/films/countdown.css">"#;
+
+pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
+    let (href, label) = if on_showcase {
+        ("#creators", "Meet the top 10 ↓")
+    } else {
+        ("/2026", "Meet the top 10 →")
+    };
+    format!(
+        r#"<header class="countdown">
+  <div class="countdown-copy">
+    <p class="countdown-label">The 2026 countdown</p>
+    <h1>Diviner of <span>the Year</span></h1>
+    <p class="countdown-host">BennyGoBoom! counts down the ten creators who got Divine talking in 2026.</p>
+    <a class="countdown-link" href="{href}">{label}</a>
+  </div>
+  <div class="countdown-film">
+    <video id="countdown" controls playsinline preload="none" width="720" height="1280"
+      aria-label="Diviner of the Year 2026 countdown" poster="/films/countdown.jpg" src="/films/countdown.mp4">
+      <track kind="captions" srclang="en" label="English" src="/films/countdown.vtt">
+    </video>
+    <button type="button" class="countdown-play" aria-controls="countdown" aria-label="Play the countdown, 2 minutes 16 seconds" hidden>
+      <span aria-hidden="true">▶</span> 2:16
+    </button>
+  </div>
+</header>"#
     )
 }
 
@@ -454,8 +464,6 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .me-link{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.88rem;color:var(--off);padding:8px 14px;border:2px solid var(--green);border-radius:999px;transition:background .15s,color .15s}
 .me-link:hover{background:var(--green);color:var(--dark)}
 .brand{display:inline-flex;align-items:center;gap:12px;color:var(--off);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.35rem;letter-spacing:-.01em}
-.logomark{width:26px;height:26px;border-radius:50%;background:var(--green);border:2px solid var(--off);position:relative;display:inline-block}
-.logomark::after{content:"";position:absolute;inset:5px;background:var(--dark);border-radius:50%}
 .preview-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 20px;margin:4px 0 12px;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);border-radius:18px;box-shadow:5px 5px 0 var(--orange);font-size:.95rem}
 .preview-pill{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--dark);color:var(--yellow);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:.78rem;letter-spacing:.03em;text-transform:uppercase}
 .eyebrow{font-family:'Inter',sans-serif;font-weight:700;font-size:.92rem;color:var(--mint);margin:0}
@@ -463,11 +471,6 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .eyebrow--pink{color:var(--pink)}
 .sticker{display:inline-block;padding:10px 18px;border-radius:999px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:1rem;color:var(--dark);border:2px solid var(--dark);transform:rotate(-2.5deg);box-shadow:4px 4px 0 var(--dark)}
 .sticker--yellow{background:var(--yellow)}
-.hero{padding:clamp(28px,5vw,64px) 0 clamp(32px,5vw,56px);position:relative}
-.hero .eyebrow{margin-bottom:24px}
-.hero h1{color:var(--off);font-size:clamp(3rem,9vw,7.4rem);max-width:14ch}
-.hero h1 .punct{color:var(--yellow)}
-.hero .lede{max-width:60ch;margin-top:24px;font-size:clamp(1.08rem,1.35vw,1.35rem);line-height:1.5;color:var(--mint)}
 .spotlight{background:var(--mint);color:var(--dark);border:2px solid var(--dark);border-radius:28px;padding:clamp(24px,4vw,40px);box-shadow:8px 8px 0 var(--yellow);margin-bottom:28px}
 .spotlight-top{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center}
 .spotlight-id{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;min-width:0}
@@ -583,8 +586,7 @@ body.modal-open{overflow:hidden}
 .video-modal-open{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);font-family:'Bricolage Grotesque','Inter',sans-serif;font-weight:800;font-size:.84rem;white-space:nowrap;box-shadow:3px 3px 0 var(--green);transition:transform .15s}
 .video-modal-open:hover{transform:translate(-1px,-1px)}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.topbar,.preview-banner,.hero,.spotlight,.follow-cta,.roster-section,.howto,.foot{animation:rise .65s cubic-bezier(.22,.7,.25,1) both}
-.hero{animation-delay:.04s}
+.topbar,.preview-banner,.countdown,.spotlight,.follow-cta,.roster-section,.howto,.foot{animation:rise .65s cubic-bezier(.22,.7,.25,1) both}
 .spotlight{animation-delay:.1s}
 .follow-cta{animation-delay:.16s}
 .roster-section{animation-delay:.22s}
@@ -611,7 +613,7 @@ body.modal-open{overflow:hidden}
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .topbar,.preview-banner,.hero,.spotlight,.follow-cta,.roster-section,.howto,.foot,.creator-card,.btn,.reel-card,.video-modal-reel,.video-modal-open{animation:none;transition:none}
+  .topbar,.preview-banner,.countdown,.spotlight,.follow-cta,.roster-section,.howto,.foot,.creator-card,.btn,.reel-card,.video-modal-reel,.video-modal-open{animation:none;transition:none}
   .creator-card:hover,.btn:hover,.reel-card:hover,.video-modal-reel:hover,.video-modal-open:hover{transform:none}
 }"#
 }

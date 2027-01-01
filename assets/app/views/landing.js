@@ -269,6 +269,7 @@ export function openVideoModal(doc, playlist, startIndex = 0, triggerEl = null) 
   if (!Array.isArray(playlist) || playlist.length === 0) {
     return null;
   }
+  doc.querySelector?.("#countdown")?.pause();
   const existing = doc.querySelector && doc.querySelector(".video-modal");
   if (existing && existing._closeModal) {
     existing._closeModal();
@@ -598,7 +599,25 @@ export function wireExploreMore(doc, fetchImpl = globalThis.fetch) {
   }
 }
 
+export function wireCountdown(doc) {
+  const video = doc.querySelector("#countdown");
+  const button = doc.querySelector(".countdown-play");
+  if (!video || !button) return;
+
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    video.focus();
+    video.play().catch(() => {
+      // Let the native controls report errors and handle retries.
+      button.hidden = true;
+    });
+  });
+  video.addEventListener("play", () => { button.hidden = true; });
+  video.addEventListener("ended", () => { button.hidden = false; });
+}
+
 if (typeof document !== "undefined") {
+  wireCountdown(document);
   wireExploreMore(document);
   wireVideoLightbox(document);
 }

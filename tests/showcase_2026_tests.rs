@@ -22,7 +22,8 @@ fn embedded_showcase_2026_snapshot_is_valid() {
         "c4a39f1291291d452405cd8ddd798c4a29a3858c52cd0d843f1f6852cf17682e"
     );
     assert_eq!(snapshot.year, 2026);
-    assert_eq!(snapshot.status, ShowcaseStatus::Preview);
+    assert_eq!(snapshot.status, ShowcaseStatus::Final);
+    assert_eq!(snapshot.as_of_utc, snapshot.period_end_utc);
     assert!(snapshot.period_start_utc < snapshot.period_end_utc);
     assert_eq!(snapshot.entries.len(), SHOWCASE_2026_COUNT);
 
@@ -180,9 +181,9 @@ fn rejects_invalid_pubkey_picture_url_and_top_video_id() {
     negative_score["entries"][0]["score"] = serde_json::json!(-0.1);
     assert!(parse_and_validate_showcase_snapshot(&negative_score.to_string()).is_err());
 
-    let raw_nan_score = valid_snapshot_json()
-        .to_string()
-        .replacen("99.988", "NaN", 1);
+    let mut nan_score = valid_snapshot_json();
+    nan_score["entries"][0]["score"] = serde_json::json!("invalid");
+    let raw_nan_score = nan_score.to_string().replace(r#""invalid""#, "NaN");
     assert!(parse_and_validate_showcase_snapshot(&raw_nan_score).is_err());
 
     let mut negative_loops = valid_snapshot_json();
@@ -235,7 +236,7 @@ fn rejects_uppercase_hex_pubkey_and_top_video_event_id() {
 fn rejects_final_snapshot_with_as_of_before_period_end() {
     let mut premature_final = valid_snapshot_json();
     premature_final["status"] = serde_json::json!("final");
-    // Embedded fixture has as_of_utc 2026-12-27T00:00:00Z < period_end_utc 2026-12-31T11:00:00Z (Jan 1 00:00 NZDT).
+    premature_final["as_of_utc"] = serde_json::json!("2026-12-27T00:00:00Z");
     assert!(matches!(
         parse_and_validate_showcase_snapshot(&premature_final.to_string()),
         Err(AppError::Config(_))
@@ -257,7 +258,8 @@ fn rejects_final_snapshot_with_as_of_before_period_end() {
 
 #[test]
 fn showcase_is_only_public_when_final_and_at_or_after_jan_1_2027_nzdt() {
-    let preview = embedded_showcase_2026().unwrap();
+    let mut preview = embedded_showcase_2026().unwrap();
+    preview.status = ShowcaseStatus::Preview;
     let before_midnight_nz = "2026-12-31T10:59:59Z".parse().unwrap();
     let midnight_jan_1_nz = "2026-12-31T11:00:00Z".parse().unwrap();
     let after_midnight_nz = "2026-12-31T11:00:01Z".parse().unwrap();
