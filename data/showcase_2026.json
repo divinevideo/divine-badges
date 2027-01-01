@@ -129,18 +129,12 @@
       "weekly_wins": 0,
       "monthly_wins": 0,
       "top_video": {
-        "event_id": "55b78a388bb0aa3ac47156c103fc0744bcde6e9fd6c966c1f28addec226a4b51",
-        "title": "Showin’ Off Cool Moves I Learned In Gun Safety Class",
-        "thumbnail": "https://media.divine.video/5e144010799a5fe52a9458a0ee1caf0684734c5b7bcf2f11b0237e8266f5b39c",
-        "media_url": "https://media.divine.video/c40790b9bb6e8828852ef6923352fdd28fc388864fec08d740c90cd916beba69"
+        "event_id": "8be7d0b6cc304fe921ed2caef56bfdb6f1f3a176163a88f7e80b70de55877e7a",
+        "title": "Self Portrait In A Sponsored Ad",
+        "thumbnail": "https://media.divine.video/97ff0be6632fa3026e40c1de0a489940ce0a85463d03656687d7101a8eb36ebb",
+        "media_url": "https://media.divine.video/93be38d6c6b2da9a95d09ff94804d7d86c1542d62928441520ec7c73e0b23e2d"
       },
       "top_videos": [
-        {
-          "event_id": "55b78a388bb0aa3ac47156c103fc0744bcde6e9fd6c966c1f28addec226a4b51",
-          "title": "Showin’ Off Cool Moves I Learned In Gun Safety Class",
-          "thumbnail": "https://media.divine.video/5e144010799a5fe52a9458a0ee1caf0684734c5b7bcf2f11b0237e8266f5b39c",
-          "media_url": "https://media.divine.video/c40790b9bb6e8828852ef6923352fdd28fc388864fec08d740c90cd916beba69"
-        },
         {
           "event_id": "8be7d0b6cc304fe921ed2caef56bfdb6f1f3a176163a88f7e80b70de55877e7a",
           "title": "Self Portrait In A Sponsored Ad",
@@ -148,10 +142,16 @@
           "media_url": "https://media.divine.video/93be38d6c6b2da9a95d09ff94804d7d86c1542d62928441520ec7c73e0b23e2d"
         },
         {
-          "event_id": "83dfb333c1f8e91a101507fbfadafb8f2260fad874a413417e40ea260091ea3b",
-          "title": "“Cooking For One w/ Larry Jenkins”",
-          "thumbnail": "https://media.divine.video/5983b568ea3dd5815beff6eadc6ffd90e4fed706254c0ceaa6a33b5f44ade74a",
-          "media_url": "https://media.divine.video/5a9d14dca926120ec42b40ec2e229f4c4bbee030e99e2867c6df14652ce98005"
+          "event_id": "2cf328b11b14bdf0e0c46d4deb119c917bccb11195ad79c6a964566e06e31f19",
+          "title": "Self Portrait Talkin Bout Whats Real N Whats Fake.",
+          "thumbnail": "https://media.divine.video/164aff971c5f05b59a7e3d4d265ef91105a8a6a70119734f9d475135165e7795",
+          "media_url": "https://media.divine.video/f98058ce43ad70d16d54c2411c79a23bc0facea6ae793d473df70c99d3fa7854"
+        },
+        {
+          "event_id": "23826ca21475dbe530c293725f254cdc6ba9743b1b0350315274f946e80c36aa",
+          "title": "Man I Had A Weird Day",
+          "thumbnail": "https://media.divine.video/76c3af44b0b8dd46cb902400180da0126b08f0155f64b501addd50721e737097",
+          "media_url": "https://media.divine.video/4a3252aec7b043fe471011e89a615eeacbaa344ad25a9f0b5703b9de9afb979f"
         }
       ]
     },
