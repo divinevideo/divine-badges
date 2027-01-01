@@ -65,6 +65,10 @@ Runtime and deployment config live in `wrangler.toml`. The Worker is named `divi
 
 The scheduled issuer publishes the Diviner-of-the-day/week/month awards to the relay configured by `DIVINE_RELAY_URL`.
 
+The hourly tick also publishes the final 2026 showcase once its results are public and before the push campaigns expire on January 8, 2027 UTC. It awards the winner and Top 10, posts to Discord and submits both campaigns when engagement is enabled. Each tick skips completed steps. The schedule and live admin publisher share a 20-minute claim refreshed by each recorded step. A competing live request returns HTTP 409. Dry runs remain read-only.
+
+If the Top 10 award has a receipt but Discord does not, automatic retries pause because a webhook can succeed without an acknowledgement. Check the channel before retrying through the authenticated publisher.
+
 After changing issuer profile copy, republish it through the authenticated `POST /admin/publish-profile` route as part of rollout. Deploying the Worker does not update the existing Nostr profile event by itself.
 
 Non-secret settings are committed as `[vars]` in `wrangler.toml`:

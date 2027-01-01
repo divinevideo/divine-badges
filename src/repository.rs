@@ -375,6 +375,32 @@ mod d1_repository {
             Self { db }
         }
 
+        pub async fn claim_showcase_attempt(
+            &self,
+            now: chrono::DateTime<Utc>,
+            scheduled: bool,
+            engagement_enabled: bool,
+        ) -> Result<bool, AppError> {
+            let result = self
+                .db
+                .prepare(include_str!("claim_showcase.sql"))
+                .bind(&[
+                    JsValue::from_str(crate::showcase_2026::SHOWCASE_2026_KEY),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_f64(u8::from(scheduled) as f64),
+                    JsValue::from_f64(u8::from(engagement_enabled) as f64),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let changes = result
+                .meta()
+                .map_err(repository_error)?
+                .and_then(|meta| meta.changes);
+            crate::repository::d1_update_changed_row(result.success(), result.error(), changes)
+        }
+
         async fn load_run(
             &self,
             award_slug: &str,

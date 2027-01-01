@@ -21,6 +21,13 @@ use crate::ports::{
 };
 use crate::showcase_2026::{Showcase2026Snapshot, ShowcaseStatus, SHOWCASE_2026_KEY};
 
+/// Stop scheduling the fixed showcase when its announcements expire.
+pub fn showcase_schedule_open(now: chrono::DateTime<chrono::Utc>) -> bool {
+    crate::engagement::SHOWCASE_2026_PUSH_EXPIRES_AT
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .is_ok_and(|expiry| now < expiry)
+}
+
 const DISCORD_WEBHOOK_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

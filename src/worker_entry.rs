@@ -41,7 +41,7 @@ mod wasm_entry {
         render_showcase_2026_page, render_showcase_2026_preview_page, NOINDEX_ROBOTS_DIRECTIVE,
         ROBOTS_TXT_BODY,
     };
-    use crate::showcase_publish::publish_showcase_2026;
+    use crate::showcase_publish::{publish_showcase_2026, showcase_schedule_open};
     use crate::use_cases::run_award_tick;
 
     // Static assets serve the whole file even on Range requests. Let the
@@ -288,7 +288,7 @@ mod wasm_entry {
         let discord = WasmDiscordClient::new(config.discord_webhook_url.clone());
         let clock = SystemClock;
 
-        run_award_tick(
+        let recurring = run_award_tick(
             clock.now(),
             &config,
             &repository,
@@ -298,9 +298,59 @@ mod wasm_entry {
             &campaigns,
             &stats,
         )
-        .await
-        .map_err(|error| error.to_string())?;
+        .await;
 
+        // Keep the showcase independent of recurring candidate lookup failures.
+        if showcase_schedule_open(clock.now())
+            && run_showcase_tick(&config, &repository, &discord, &campaigns, &clock)
+                .await
+                .is_err()
+        {
+            worker::console_error!("2026 showcase publication failed");
+        }
+        recurring.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    async fn run_showcase_tick(
+        config: &AppConfig,
+        repository: &D1AwardRepository,
+        discord: &WasmDiscordClient,
+        campaigns: &EngagementCampaignClient,
+        clock: &SystemClock,
+    ) -> Result<(), AppError> {
+        let snapshot = embedded_showcase_2026()?;
+        let now = clock.now();
+        if !snapshot.is_public_at(now) {
+            return Ok(());
+        }
+        let engagement = config.engagement_api().is_some();
+        if !repository
+            .claim_showcase_attempt(now, true, engagement)
+            .await?
+        {
+            return Ok(());
+        }
+        // Match the admin publisher. The recurring series curator does not apply.
+        let publisher =
+            WasmRelayClient::new(config.divine_relay_url.clone(), &config.nostr_issuer_nsec)
+                .map_err(|_| AppError::Config("invalid showcase issuer".into()))?;
+        publish_showcase_2026(
+            &snapshot,
+            &publisher.public_key(),
+            false,
+            SHOWCASE_2026_PUBLIC_URL,
+            engagement,
+            clock,
+            repository,
+            &publisher,
+            discord,
+            campaigns,
+        )
+        .await?;
+        worker::console_log!(
+            "2026 showcase published, engagement enabled = {}",
+            engagement
+        );
         Ok(())
     }
 
@@ -867,6 +917,17 @@ mod wasm_entry {
         let (engagement_enabled, campaigns) = engagement_client_from_env(&env);
         let database = env.d1("DB")?;
         let repository = D1AwardRepository::new(database);
+
+        if !dry_run {
+            match repository
+                .claim_showcase_attempt(clock.now(), false, engagement_enabled)
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => return Response::error("showcase publication in progress", 409),
+                Err(_) => return Response::error("cannot claim showcase publication", 500),
+            }
+        }
 
         match publish_showcase_2026(
             &snapshot,

@@ -883,3 +883,16 @@ fn unconfigured_engagement_skips_push_without_marking_sent() {
     assert!(second_receipt.record.winner_push_sent_at.is_some());
     assert!(second_receipt.record.broadcast_push_sent_at.is_some());
 }
+
+#[test]
+fn scheduling_stops_at_campaign_expiry() {
+    use divine_badges::showcase_publish::showcase_schedule_open;
+    let cutoff = Utc.with_ymd_and_hms(2027, 1, 8, 0, 0, 0).unwrap();
+    assert!(showcase_schedule_open(
+        cutoff - chrono::Duration::seconds(1)
+    ));
+    assert!(!showcase_schedule_open(cutoff));
+    assert!(!showcase_schedule_open(
+        cutoff + chrono::Duration::days(365)
+    ));
+}
