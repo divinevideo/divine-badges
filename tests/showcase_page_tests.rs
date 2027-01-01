@@ -64,8 +64,8 @@ fn renders_winner_hero_all_ten_creators_badge_links_and_methodology() {
         r#"<meta property="og:image" content="{YEAR_2026_BADGE_IMAGE_URL}">"#
     )));
     assert!(html.contains(TOP_10_2026_BADGE_IMAGE_URL));
-    assert!(html.contains("5,441"));
-    assert!(html.contains("39,979"));
+    assert!(html.contains("5,461"));
+    assert!(html.contains("40,185"));
     assert!(html.contains(
         "https://divine.video/video/eee071679240ed0cec08a21e57a4da83a0a7afe81009e305227dea5672bca50d"
     ));
@@ -130,7 +130,7 @@ fn escapes_hostile_html_and_handles_missing_top_video_and_picture() {
     snapshot.entries[2].picture = "javascript:alert(1)".into();
     snapshot.entries[2].top_videos.clear();
     snapshot.entries[2].top_video = Some(TopVideoHighlight {
-        event_id: "808dd43568b83250734ebeec5befc137f3505210434ec7512294d9b77408e6f1".into(),
+        event_id: "ab".repeat(32),
         title: "   ".into(),
         thumbnail: "javascript:alert(2)".into(),
         media_url: "javascript:alert(3)".into(),
@@ -262,4 +262,34 @@ fn renders_share_reel_links_on_spotlight_top_10_cards_and_playable_reels() {
         !non_playable_html.contains("data-reel-url="),
         "non-playable reel cards must omit data-reel-url"
     );
+}
+
+#[test]
+fn countdown_precedes_results_on_both_showcase_routes() {
+    let snapshot = embedded_showcase_2026().unwrap();
+    for html in [
+        render_showcase_2026_page(&snapshot, None, TEST_CREATOR_BASE_URL),
+        render_showcase_2026_preview_page(&snapshot, None, TEST_CREATOR_BASE_URL),
+    ] {
+        assert!(html.find("<video ").unwrap() < html.find(r#"class="spotlight""#).unwrap());
+        assert!(html.contains(r#"controls playsinline preload="none""#));
+        assert!(!html.contains("autoplay"));
+        assert!(html.contains(r#"<track kind="captions" srclang="en""#));
+        assert!(html.contains(r##"href="#creators""##));
+        assert!(html.contains(r#"id="creators""#));
+        for asset in [
+            "countdown.mp4",
+            "countdown.jpg",
+            "countdown.vtt",
+            "countdown.css",
+            "divine.svg",
+        ] {
+            assert!(html.contains(&format!("/films/{asset}")));
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("public/films")
+                .join(asset);
+            let size = std::fs::metadata(path).unwrap().len();
+            assert!(size > 0 && size < 25 * 1024 * 1024);
+        }
+    }
 }

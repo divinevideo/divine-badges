@@ -385,10 +385,10 @@ pub fn render_page_with_showcase_2026(view: &LandingPageView, show_showcase_2026
         .collect::<Vec<_>>()
         .join("");
 
-    let showcase_callout = if show_showcase_2026 {
-        r#"<a class="showcase-callout" href="/2026"><span class="callout-pill">2026 Showcase</span><span class="callout-copy"><b>Diviner of the Year 2026</b> &amp; the Top 10 creators are here</span><span class="callout-arrow" aria-hidden="true">Explore /2026 →</span></a>"#
+    let hero = if show_showcase_2026 {
+        crate::showcase_page::render_countdown_hero(false)
     } else {
-        ""
+        r#"<header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p></header>"#.to_string()
     };
 
     let has_more = view
@@ -404,16 +404,17 @@ pub fn render_page_with_showcase_2026(view: &LandingPageView, show_showcase_2026
             })
         })
     });
-    let script_tag = if has_more || has_playable_videos {
+    let script_tag = if show_showcase_2026 || has_more || has_playable_videos {
         r#"<script type="module" src="/app/views/landing.js"></script>"#
     } else {
         ""
     };
 
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style></head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><span class="logomark" aria-hidden="true"></span><span>Divine</span></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav><header class="hero"><p class="eyebrow"><span class="sticker sticker--yellow">No slop. All human.</span></p><h1>Trophies for the spark<span class="punct">.</span></h1><p class="lede">Every day, every week, every month, we celebrate an active creator whose videos got people reacting, talking, and reposting. This page is the receipt.</p>{showcase_callout}</header>{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Life in loops.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diviner Awards · Divine</title><meta name="description" content="Diviner badges celebrate creators who spark positive reactions, comments, and reposts from real people."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style>{countdown_style}</head><body><div class="splat splat--green"></div><div class="splat splat--pink"></div><div class="splat splat--yellow"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><img src="/films/divine.svg" alt="Divine" width="116" height="31"></a><span class="nav-right"><a class="me-link" href="/me">My badges →</a><span class="status"><span class="dot" aria-hidden="true"></span>Live &middot; updated daily</span></span></nav>{hero}{sections}<section class="howto"><p class="eyebrow eyebrow--mint">How we pick the spark</p><h2>Real people make the signal.</h2><ol><li><span class="n">1</span><p><b>Positive engagement comes first.</b> Reactions, comments, and reposts lift a creator. Negative reactions do not.</p></li><li><span class="n">2</span><p><b>One person gets one say.</b> Repeating the same action does not add more weight. Reach and loops count for less.</p></li><li><span class="n">3</span><p><b>No engagement? Reach decides.</b> If nobody gets positive engagement, reach picks the winner.</p></li><li><span class="n">4</span><p><b>No moving targets.</b> We score the previous UTC day, Monday-through-Sunday week, and calendar month.</p></li></ol></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Joyscrolling.</p><nav><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main>{script_tag}</body></html>"#,
         css = page_css(),
-        showcase_callout = showcase_callout,
+        countdown_style = if show_showcase_2026 { crate::showcase_page::COUNTDOWN_STYLE } else { "" },
+        hero = hero,
         script_tag = script_tag,
     )
     .replacen("updated daily", "checked hourly", 1)
@@ -683,8 +684,6 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .me-link{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.88rem;color:var(--off);padding:8px 14px;border:2px solid var(--green);border-radius:999px;transition:background .15s,color .15s}
 .me-link:hover{background:var(--green);color:var(--dark)}
 .brand{display:inline-flex;align-items:center;gap:12px;color:var(--off);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.35rem;letter-spacing:-.01em}
-.logomark{width:26px;height:26px;border-radius:50%;background:var(--green);border:2px solid var(--off);position:relative;display:inline-block}
-.logomark::after{content:"";position:absolute;inset:5px;background:var(--dark);border-radius:50%}
 .status{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border:1.5px solid var(--mint);border-radius:999px;font-weight:500;font-size:.85rem;color:var(--mint)}
 .status .dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.8s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(1.35)}}
@@ -697,12 +696,6 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .hero h1{color:var(--off);font-size:clamp(3.2rem,11vw,10rem);max-width:16ch}
 .hero h1 .punct{color:var(--green)}
 .hero .lede{max-width:58ch;margin-top:32px;font-size:clamp(1.1rem,1.3vw,1.4rem);line-height:1.5;color:var(--mint);font-weight:400}
-.showcase-callout{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:32px;padding:14px 20px;background:var(--mint);color:var(--dark);border:2px solid var(--dark);border-radius:20px;box-shadow:6px 6px 0 var(--yellow);transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1)}
-.showcase-callout:hover{transform:translate(-3px,-3px);box-shadow:9px 9px 0 var(--yellow)}
-.callout-pill{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--dark);color:var(--yellow);font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:.82rem}
-.callout-copy{font-size:1rem;color:var(--dark)}
-.callout-copy b{font-family:'Bricolage Grotesque',sans-serif;font-weight:800}
-.callout-arrow{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:.95rem;color:var(--dark);padding-left:4px}
 .hero-meta{margin-top:36px;display:flex;gap:14px 32px;flex-wrap:wrap;color:var(--mint);font-size:.92rem;font-weight:500}
 .hero-meta b{color:var(--off);font-weight:700}
 .award{padding:clamp(40px,7vw,88px) 0;border-top:2px solid rgba(208,251,203,.14);position:relative}
@@ -824,7 +817,7 @@ body.modal-open{overflow:hidden}
   .foot{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
-  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.showcase-callout,.thumb-card,.load-more-btn,.reel-pill-link,.video-modal-reel,.video-modal-open{animation:none;transition:none}
-  .winner:hover,.showcase-callout:hover,.thumb-card:hover,.load-more-btn:hover:not(:disabled),.reel-pill-link:hover,.video-modal-reel:hover,.video-modal-open:hover{transform:none}
+  .status .dot,.topbar,.hero,.award,.howto,.foot,.winner,.thumb-card,.load-more-btn,.reel-pill-link,.video-modal-reel,.video-modal-open{animation:none;transition:none}
+  .winner:hover,.thumb-card:hover,.load-more-btn:hover:not(:disabled),.reel-pill-link:hover,.video-modal-reel:hover,.video-modal-open:hover{transform:none}
 }"#
 }

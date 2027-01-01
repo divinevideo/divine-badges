@@ -160,7 +160,12 @@ fn landing_page_hides_2026_showcase_callout_until_public() {
 
     assert!(!render_page(&view).contains(r#"href="/2026""#));
     assert!(!render_page_with_showcase_2026(&view, false).contains(r#"href="/2026""#));
-    assert!(render_page_with_showcase_2026(&view, true).contains(r#"href="/2026""#));
+    assert!(!render_page_with_showcase_2026(&view, false).contains("/films/countdown"));
+    let published = render_page_with_showcase_2026(&view, true);
+    assert!(published.contains(r#"href="/2026""#));
+    assert!(published.contains(r#"src="/films/countdown.mp4""#));
+    assert!(published.contains(r#"src="/app/views/landing.js""#));
+    assert_eq!(published.matches("<h1").count(), 1);
 }
 
 #[test]

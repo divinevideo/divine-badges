@@ -44,10 +44,53 @@ mod wasm_entry {
     use crate::showcase_publish::publish_showcase_2026;
     use crate::use_cases::run_award_tick;
 
+    // Static assets serve the whole file even on Range requests. Let the
+    // Workers cache slice the response so playback can seek without buffering
+    // the film in Wasm. The asset ETag keeps separate edits out of each other's cache.
+    async fn serve_countdown(req: Request, env: Env) -> worker::Result<Response> {
+        let assets = env.service("ASSETS")?;
+        let (Method::Get, Some(range)) = (req.method(), req.headers().get("Range")?) else {
+            return assets.fetch_request(req).await;
+        };
+        let mut url = req.url()?;
+        url.set_query(None);
+        let asset = assets.fetch(url.as_str(), None).await?;
+        let Some(etag) = asset.headers().get("ETag")? else {
+            return Ok(asset);
+        };
+        if asset.status_code() != 200 || req.headers().get("If-Range")?.is_some_and(|v| v != etag) {
+            return Ok(asset);
+        }
+        url.query_pairs_mut().append_pair("version", &etag);
+        let mut partial = Request::new(url.as_str(), Method::Get)?;
+        partial.headers_mut()?.set("Range", &range)?;
+        let cache = worker::Cache::default();
+        if let Ok(Some(hit)) = cache.get(&partial, false).await {
+            return Ok(hit);
+        }
+        let headers = asset.headers().clone();
+        headers.set("Cache-Control", "public, max-age=0, s-maxage=86400")?;
+        headers.set("Accept-Ranges", "bytes")?;
+        if cache
+            .put(url.as_str(), asset.with_headers(headers))
+            .await
+            .is_ok()
+        {
+            if let Ok(Some(hit)) = cache.get(&partial, false).await {
+                return Ok(hit);
+            }
+        }
+        // Cache access can be disabled in previews. Keep linear playback working.
+        assets.fetch_request(req).await
+    }
+
     #[worker::event(fetch, respond_with_errors)]
     pub async fn fetch(req: Request, env: Env, _ctx: Context) -> worker::Result<Response> {
         let method = req.method();
         let path = req.path();
+        if path == "/films/countdown.mp4" && matches!(method, Method::Get | Method::Head) {
+            return serve_countdown(req, env).await;
+        }
         if let Some(route) = classify_quest_route(path.as_str(), method.as_ref()) {
             return serve_quest(req, env, route).await;
         }

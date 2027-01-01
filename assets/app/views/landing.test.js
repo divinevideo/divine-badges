@@ -11,6 +11,7 @@ import {
   isSafeReelUrl,
   loadMoreForButton,
   openVideoModal,
+  wireCountdown,
 } from "./landing.js";
 
 function createFakeElement(tag) {
@@ -382,4 +383,28 @@ test("loadMoreForButton appends entries, updates offset, and removes container a
   await loadMoreForButton(button, doc, fetchFinalPage, 6);
   assert.equal(list.children.length, 2);
   assert.equal(container.removed, true);
+});
+
+test("opening a creator loop pauses the countdown", () => {
+  const doc = createFakeDocument();
+  const countdown = createFakeElement("video");
+  doc.querySelector = selector => selector === "#countdown" ? countdown : null;
+  openVideoModal(doc, [{ mediaUrl: "https://media.divine.video/v1.mp4", title: "Loop" }]);
+  assert.equal(countdown.paused, true);
+});
+
+test("countdown waits for a click and restores the play button at the end", () => {
+  const video = createFakeElement("video");
+  const button = createFakeElement("button");
+  button.hidden = true;
+  wireCountdown({ querySelector: selector => selector === "#countdown" ? video : button });
+  assert.equal(button.hidden, false);
+  assert.equal(video.played, false);
+  button.dispatch("click");
+  assert.equal(video.played, true);
+  assert.equal(video.focused, true);
+  video.dispatch("play");
+  assert.equal(button.hidden, true);
+  video.dispatch("ended");
+  assert.equal(button.hidden, false);
 });
