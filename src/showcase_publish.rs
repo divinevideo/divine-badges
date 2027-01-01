@@ -21,6 +21,17 @@ use crate::ports::{
 };
 use crate::showcase_2026::{Showcase2026Snapshot, ShowcaseStatus, SHOWCASE_2026_KEY};
 
+pub const SHOWCASE_CRON: &str = "*/15 * 1-7 1 *";
+
+pub fn scheduled_showcase_due(
+    snapshot: &Showcase2026Snapshot,
+    now: chrono::DateTime<chrono::Utc>,
+) -> bool {
+    snapshot.is_public_at(now)
+        && chrono::DateTime::parse_from_rfc3339(crate::engagement::SHOWCASE_2026_PUSH_EXPIRES_AT)
+            .is_ok_and(|expiry| now < expiry)
+}
+
 const DISCORD_WEBHOOK_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

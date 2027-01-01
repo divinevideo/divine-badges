@@ -268,10 +268,55 @@ mod wasm_entry {
     }
 
     #[worker::event(scheduled)]
-    pub async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
-        if let Err(error) = run_scheduled(env).await {
+    pub async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+        if event.cron() == crate::showcase_publish::SHOWCASE_CRON {
+            if run_scheduled_showcase(env).await.is_err() {
+                worker::console_error!("2026 showcase release failed. Check publication receipts.");
+            }
+        } else if let Err(error) = run_scheduled(env).await {
             worker::console_error!("{}", error);
         }
+    }
+
+    async fn run_scheduled_showcase(env: Env) -> Result<(), AppError> {
+        let clock = SystemClock;
+        let snapshot = embedded_showcase_2026()?;
+        if !crate::showcase_publish::scheduled_showcase_due(&snapshot, clock.now()) {
+            return Ok(());
+        }
+        let config = AppConfig::from_env(&env)
+            .map_err(|_| AppError::Config("missing scheduled issuer configuration".into()))?;
+        let publisher =
+            WasmRelayClient::new(config.divine_relay_url.clone(), &config.nostr_issuer_nsec)?;
+        let discord = WasmDiscordClient::new(config.discord_webhook_url.clone());
+        let (enabled, campaigns) = engagement_client_from_env(&env);
+        let db = env
+            .d1("DB")
+            .map_err(|_| AppError::Repository("missing DB".into()))?;
+        let repository = D1AwardRepository::new(db);
+        if repository
+            .claim_showcase_release(clock.now(), false, enabled)
+            .await?
+        {
+            publish_showcase_2026(
+                &snapshot,
+                &publisher.public_key(),
+                false,
+                SHOWCASE_2026_PUBLIC_URL,
+                enabled,
+                &clock,
+                &repository,
+                &publisher,
+                &discord,
+                &campaigns,
+            )
+            .await?;
+            worker::console_log!(
+                "2026 showcase release complete. Engagement enabled: {}",
+                enabled
+            );
+        }
+        Ok(())
     }
 
     async fn run_scheduled(env: Env) -> Result<(), String> {
@@ -867,6 +912,22 @@ mod wasm_entry {
         let (engagement_enabled, campaigns) = engagement_client_from_env(&env);
         let database = env.d1("DB")?;
         let repository = D1AwardRepository::new(database);
+
+        if !dry_run {
+            match repository
+                .claim_showcase_release(clock.now(), true, engagement_enabled)
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Response::error(
+                        "showcase release recently active, retry in 20 minutes",
+                        409,
+                    )
+                }
+                Err(_) => return Response::error("could not claim showcase release", 500),
+            }
+        }
 
         match publish_showcase_2026(
             &snapshot,
