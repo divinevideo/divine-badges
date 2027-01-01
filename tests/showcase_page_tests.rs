@@ -218,18 +218,29 @@ fn preview_route_is_strictly_noindex_omits_social_cards_and_uses_preview_artwork
 }
 
 #[test]
-fn renders_share_reel_links_on_spotlight_top_10_cards_and_playable_reels() {
+fn groups_reel_actions_separately_from_winner_navigation() {
     let snapshot = embedded_showcase_2026().expect("embedded 2026 snapshot should be valid");
     let html =
         render_showcase_2026_page(&snapshot, Some(TEST_ISSUER_PUBKEY), TEST_CREATOR_BASE_URL);
 
     assert!(
-        html.contains(r#"<a class="btn btn--outline" href="/reel/2026/1">Watch reel →</a>"#),
+        html.contains(r#"<a class="watch-reel" href="/reel/2026/1">Watch reel</a>"#),
         "expected #1 spotlight Watch reel button"
     );
+    assert!(html
+        .contains(r#"<div class="winner-foot"><div class="film-actions"><a class="watch-reel""#));
+    let links = html
+        .split_once(r#"<div class="winner-links">"#)
+        .unwrap()
+        .1
+        .split_once("</div>")
+        .unwrap()
+        .0;
+    assert!(links.contains("View profile"));
+    assert!(links.contains("View badge"));
+    assert!(!links.contains("download"));
     for rank in 1..=10 {
-        let card_link =
-            format!(r#"<a class="profile-link" href="/reel/2026/{rank}">Watch reel →</a>"#);
+        let card_link = format!(r#"<a class="watch-reel" href="/reel/2026/{rank}">Watch reel</a>"#);
         assert!(
             html.contains(&card_link),
             "expected Top 10 card Watch reel link for rank #{rank}"
@@ -278,7 +289,10 @@ fn countdown_precedes_results_on_both_showcase_routes() {
         assert!(html.contains(r##"href="#creators""##));
         assert!(html.contains(r#"id="creators""#));
         assert!(html.contains(r#"download="countdown.mp4""#));
-        assert!(html.contains(r#"data-copy="caption""#));
+        assert!(!html.contains("data-copy="));
+        assert!(!html.contains("Copy link"));
+        assert!(!html.contains("Copy caption"));
+        assert!(html.contains("data-send"));
         for asset in [
             "countdown.mp4",
             "countdown.jpg",
@@ -314,5 +328,5 @@ fn only_configured_creator_films_offer_video_sharing_on_the_results_page() {
         assert!(html.contains(&format!(r#"id="creator-{rank}""#)));
     }
     assert!(!html.contains("diviner-2026-3.mp4"));
-    assert!(html.contains(r#"data-page="/reel/2026/3""#));
+    assert!(html.contains(r#"class="watch-reel" href="/reel/2026/3""#));
 }

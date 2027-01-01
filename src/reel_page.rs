@@ -382,18 +382,27 @@ pub fn render_reel_page(view: &HighlightReelView) -> String {
         ""
     };
     let blurb = if film.is_some() {
-        "One minute of highlights, introduced by BennyGoBoom! Download the video and copy a caption to post it with credit."
+        "One minute of highlights, introduced by BennyGoBoom!"
     } else {
         "Celebrated for sparking positive reactions, comments, and reposts from real people across Divine. No slop. No bots. Real humans making real loops."
     };
     let avatar_html = render_avatar(safe_picture, &view.creator_name, "avatar");
     let download_action = match (film, safe_mp4) {
-        (Some(rank), _) => film_actions(Some((rank, &view.creator_name)), true),
+        (Some(rank), _) => film_actions(Some(rank), false),
         (None, Some(mp4_url)) => format!(
             r#"<a class="reel-download-btn" href="{href}" download>Download reel (MP4)</a>"#,
             href = escape_html(mp4_url),
         ),
         (None, None) => String::new(),
+    };
+    let share_link = if film.is_some() {
+        String::new()
+    } else {
+        format!(
+            r#"<button type="button" class="reel-share-btn" data-share-url="{canonical_url}" data-share-title="{share_title}">Share link</button>"#,
+            canonical_url = escape_html(canonical_url),
+            share_title = escape_html(&share_title),
+        )
     };
     let badge_action = match safe_badge_url {
         Some(url) => format!(
@@ -412,7 +421,7 @@ pub fn render_reel_page(view: &HighlightReelView) -> String {
     };
 
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical_url}"><meta property="og:title" content="{page_title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="{canonical_url}"><meta property="og:image" content="{og_image}">{og_video_tags}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{page_title}"><meta name="twitter:description" content="{description}"><meta name="twitter:image" content="{og_image}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style>{film_assets}</head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><img src="/films/divine.svg" alt="Divine" width="108" height="29"></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a>{showcase_nav_link}<a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}<section class="reel-layout" aria-label="Creator highlight reel">{stage_html}<div class="reel-info"><div class="reel-kicker"><span class="sticker sticker--yellow">{award_title}</span>{period_pill}</div><header class="creator-head">{avatar_html}<div class="creator-meta"><p class="eyebrow">Diviner Highlight Reel</p><h1><a href="{profile_url}" target="_blank" rel="noopener noreferrer">{creator_name}</a></h1></div></header><p class="reel-blurb">{blurb}</p><div class="reel-actions">{download_action}<button type="button" class="reel-share-btn" data-share-url="{canonical_url}" data-share-title="{share_title}">Share link</button><a class="btn btn--primary" href="{profile_url}" target="_blank" rel="noopener noreferrer">Visit creator profile →</a>{badge_action}</div></div></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Joyscrolling.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main><script type="module" src="/app/views/reel.js"></script></body></html>"#,
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical_url}"><meta property="og:title" content="{page_title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="{canonical_url}"><meta property="og:image" content="{og_image}">{og_video_tags}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{page_title}"><meta name="twitter:description" content="{description}"><meta name="twitter:image" content="{og_image}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap"><style>{css}</style>{film_assets}</head><body><div class="splat splat--green"></div><div class="splat splat--yellow"></div><div class="splat splat--pink"></div><main class="shell"><nav class="topbar"><a class="brand" href="https://divine.video"><img src="/films/divine.svg" alt="Divine" width="108" height="29"></a><span class="nav-right"><a class="nav-pill" href="/">All awards</a>{showcase_nav_link}<a class="me-link" href="/me">My badges →</a></span></nav>{preview_banner}<section class="reel-layout" aria-label="Creator highlight reel">{stage_html}<div class="reel-info"><div class="reel-kicker"><span class="sticker sticker--yellow">{award_title}</span>{period_pill}</div><header class="creator-head">{avatar_html}<div class="creator-meta"><p class="eyebrow">Diviner Highlight Reel</p><h1><a href="{profile_url}" target="_blank" rel="noopener noreferrer">{creator_name}</a></h1></div></header><p class="reel-blurb">{blurb}</p><div class="reel-actions">{download_action}{share_link}<a class="btn btn--primary" href="{profile_url}" target="_blank" rel="noopener noreferrer">Visit creator profile →</a>{badge_action}</div></div></section><footer class="foot"><p>Built at <a href="https://divine.video">divine.video</a>. Open source. Own what you make. Joyscrolling.</p><nav><a href="/">awards</a><a href="/me">my badges</a><a href="/healthz">health</a><a href="https://github.com/divinevideo/divine-badges">source</a><a href="https://divine.video">divine.video</a></nav></footer></main><script type="module" src="/app/views/reel.js"></script></body></html>"#,
         page_title = escape_html(&page_title),
         description = escape_html(&description),
         canonical_url = escape_html(canonical_url),
@@ -427,7 +436,6 @@ pub fn render_reel_page(view: &HighlightReelView) -> String {
         avatar_html = avatar_html,
         profile_url = escape_html(profile_url),
         creator_name = escape_html(&view.creator_name),
-        share_title = escape_html(&share_title),
         download_action = download_action,
         badge_action = badge_action,
     )

@@ -821,7 +821,9 @@ fn annual_films_have_a_matching_player_poster_and_download_for_each_creator() {
             r#"src="/films/{filename}.mp4" poster="/films/{filename}.jpg""#
         )));
         assert!(html.contains(&format!(r#"download="{filename}.mp4""#)));
-        assert!(html.contains(&format!(r#"data-page="/reel/2026/{rank}""#)));
+        assert!(!html.contains("data-copy="));
+        assert!(!html.contains(r#"class="reel-share-btn""#));
+        assert!(html.contains("data-send"));
         assert!(html.contains(&format!("/2026#creator-{rank}")));
         // The clip switcher clears relative sources on .reel-stage-player.
         assert!(html.contains(r#"class="annual-film" controls playsinline preload="none""#));
