@@ -301,7 +301,12 @@ fn export_sql_excludes_all_staff_and_divine_hq_pubkeys() {
 
 #[test]
 fn validates_showcase_creator_reel_mp4_url() {
-    let default_snapshot = embedded_showcase_2026().expect("embedded snapshot should parse");
+    let mut missing_url = valid_snapshot_json();
+    missing_url["entries"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("reel_mp4_url");
+    let default_snapshot = parse_and_validate_showcase_snapshot(&missing_url.to_string()).unwrap();
     assert_eq!(default_snapshot.winner().reel_mp4_url, "");
 
     let mut empty_url = valid_snapshot_json();
@@ -336,5 +341,24 @@ fn validates_showcase_creator_reel_mp4_url() {
             ),
             "expected reel_mp4_url {bad_url:?} to be rejected"
         );
+    }
+}
+
+#[test]
+fn published_reel_files_match_all_ten_final_ranks() {
+    let snapshot = embedded_showcase_2026().unwrap();
+    for entry in snapshot.entries {
+        let stem = format!("diviner-2026-{}", entry.rank);
+        assert_eq!(
+            entry.reel_mp4_url,
+            format!("https://badges.divine.video/films/{stem}.mp4")
+        );
+        for ext in ["mp4", "jpg"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("public/films")
+                .join(format!("{stem}.{ext}"));
+            let size = std::fs::metadata(path).unwrap().len();
+            assert!(size > 0 && size < 25 * 1024 * 1024);
+        }
     }
 }

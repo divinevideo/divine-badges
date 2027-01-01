@@ -102,7 +102,52 @@ fn render_showcase_2026_page_inner(
     )
 }
 
-pub(crate) const COUNTDOWN_STYLE: &str = r#"<link rel="stylesheet" href="/films/countdown.css">"#;
+pub(crate) const COUNTDOWN_STYLE: &str = r#"<link rel="stylesheet" href="/films/countdown.css"><link rel="stylesheet" href="/films/share.css"><script type="module" src="/films/share.js"></script>"#;
+
+pub(crate) fn film_rank(url: &str) -> Option<u8> {
+    (1..=10)
+        .find(|rank| url == format!("https://badges.divine.video/films/diviner-2026-{rank}.mp4"))
+}
+
+pub(crate) fn film_actions(creator: Option<(u8, &str)>, has_video: bool) -> String {
+    let (file, page, caption) = match creator {
+        Some((rank, name)) => (
+            format!("diviner-2026-{rank}.mp4"),
+            format!("/reel/2026/{rank}"),
+            format!("{name} took #{rank} in Divine’s 2026 countdown. Watch their highlights. #DivinerOfTheYear"),
+        ),
+        None => (
+            "countdown.mp4".to_string(),
+            "/2026".to_string(),
+            "Who made you hit replay in 2026? Watch BennyGoBoom! count down Divine’s top 10. #DivinerOfTheYear".to_string(),
+        ),
+    };
+    let download = if has_video {
+        format!(
+            r#"<a href="/films/{file}" download="{file}">Download MP4</a>
+  <button type="button" data-send hidden>Share video</button>"#
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"<div class="film-actions" data-page="{page}" data-caption="{caption}">
+  {download}
+  <button type="button" data-copy="link" hidden>Copy link</button>
+  <button type="button" data-copy="caption" hidden>Copy caption</button>
+  <span role="status"></span>
+  <textarea aria-label="Text to copy" rows="4" readonly hidden></textarea>
+</div>"#,
+        caption = escape_html(&caption),
+    )
+}
+
+fn creator_film_actions(creator: &ShowcaseCreator) -> String {
+    film_actions(
+        Some((creator.rank, &creator.best_display_name())),
+        film_rank(&creator.reel_mp4_url) == Some(creator.rank),
+    )
+}
 
 pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
     let (href, label) = if on_showcase {
@@ -117,6 +162,7 @@ pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
     <h1>Diviner of <span>the Year</span></h1>
     <p class="countdown-host">BennyGoBoom! counts down the ten creators who got Divine talking in 2026.</p>
     <a class="countdown-link" href="{href}">{label}</a>
+    {actions}
   </div>
   <div class="countdown-film">
     <video id="countdown" controls playsinline preload="none" width="720" height="1280"
@@ -127,7 +173,8 @@ pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
       <span aria-hidden="true">▶</span> 2:16
     </button>
   </div>
-</header>"#
+</header>"#,
+        actions = film_actions(None, true)
     )
 }
 
@@ -167,14 +214,14 @@ fn render_winner_spotlight(
     let share_reel_action = showcase_reel_path(winner.rank)
         .map(|href| {
             format!(
-                r#"<a class="btn btn--outline" href="{href}">Share reel →</a>"#,
+                r#"<a class="btn btn--outline" href="{href}">Watch reel →</a>"#,
                 href = escape_html(&href),
             )
         })
         .unwrap_or_default();
 
     format!(
-        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="actions"><a class="btn btn--primary" href="{profile_url}">Visit creator profile →</a>{badge_action}{share_reel_action}</div></section>"#,
+        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="actions"><a class="btn btn--primary" href="{profile_url}">Visit creator profile →</a>{badge_action}{share_reel_action}</div>{film}</section>"#,
         avatar = avatar,
         badge_name = escape_html(DIVINER_OF_THE_YEAR_2026_AWARD.badge_name),
         profile_url = escape_html(&profile_url),
@@ -191,6 +238,7 @@ fn render_winner_spotlight(
         video_reel = video_reel,
         badge_action = badge_action,
         share_reel_action = share_reel_action,
+        film = creator_film_actions(winner),
     )
 }
 
@@ -233,14 +281,14 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
     let share_reel_link = showcase_reel_path(creator.rank)
         .map(|href| {
             format!(
-                r#"<a class="profile-link" href="{href}">Share reel →</a>"#,
+                r#"<a class="profile-link" href="{href}">Watch reel →</a>"#,
                 href = escape_html(&href),
             )
         })
         .unwrap_or_default();
 
     format!(
-        r#"<li class="creator-card {accent_class}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a>{share_reel_link}</div></li>"#,
+        r#"<li class="creator-card {accent_class}" id="creator-{rank}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a>{share_reel_link}</div>{film}</li>"#,
         accent_class = accent_class,
         rank = creator.rank,
         avatar = avatar,
@@ -255,6 +303,7 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
         videos = format_number(creator.videos_2026),
         video_reel = video_reel,
         share_reel_link = share_reel_link,
+        film = creator_film_actions(creator),
     )
 }
 
