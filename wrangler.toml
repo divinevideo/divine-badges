@@ -17,7 +17,7 @@ html_handling = "none"
 command = "worker-build --release"
 
 [triggers]
-crons = ["35 * * * *"]
+crons = ["35 * * * *", "*/15 * 1-7 1 *"]
 
 [vars]
 DIVINE_API_BASE_URL = "https://api.divine.video"

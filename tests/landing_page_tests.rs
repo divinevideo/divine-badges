@@ -140,7 +140,7 @@ fn cron_retries_incomplete_closed_periods_hourly_after_the_first_attempt() {
     let wrangler = include_str!("../wrangler.toml");
     let readme = include_str!("../README.md");
 
-    assert!(wrangler.contains("crons = [\"35 * * * *\"]"));
+    assert!(wrangler.contains("crons = [\"35 * * * *\", \"*/15 * 1-7 1 *\"]"));
     assert!(readme.contains("00:35Z is the first attempt"));
     assert!(readme.contains("later hourly invocations are idempotent retries"));
     assert!(readme.contains("incomplete closed-period runs"));

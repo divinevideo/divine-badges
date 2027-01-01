@@ -161,6 +161,16 @@ pub const INSERT_SHOWCASE_PUBLICATION_SQL: &str =
      VALUES (?1, ?2) \
      ON CONFLICT(showcase_key) DO NOTHING";
 
+// Every receipt refreshes updated_at. Exclude overlapping live calls for 20 minutes.
+// After the last relay receipt a missing Discord receipt could mean a lost webhook
+// acknowledgement. Only an operator can retry that case. Campaigns have stable keys.
+pub const CLAIM_SHOWCASE_RELEASE_SQL: &str =
+    "INSERT INTO showcase_publications (showcase_key, updated_at) \
+    VALUES (?1, ?2) ON CONFLICT(showcase_key) DO UPDATE SET updated_at = excluded.updated_at \
+    WHERE unixepoch(updated_at) <= unixepoch(excluded.updated_at) - 1200 \
+    AND (?3 = 1 OR top10_award_event_id IS NULL OR (discord_sent_at IS NOT NULL \
+        AND ?4 = 1 AND (winner_push_sent_at IS NULL OR broadcast_push_sent_at IS NULL)))";
+
 pub const SELECT_SHOWCASE_PUBLICATION_SQL: &str = "SELECT showcase_key, \
      year_definition_event_id, prepared_year_award_event, year_award_event_id, \
      top10_definition_event_id, prepared_top10_award_event, top10_award_event_id, \
@@ -373,6 +383,32 @@ mod d1_repository {
     impl D1AwardRepository {
         pub fn new(db: D1Database) -> Self {
             Self { db }
+        }
+
+        pub async fn claim_showcase_release(
+            &self,
+            now: chrono::DateTime<Utc>,
+            manual: bool,
+            engagement_enabled: bool,
+        ) -> Result<bool, AppError> {
+            let result = self
+                .db
+                .prepare(crate::repository::CLAIM_SHOWCASE_RELEASE_SQL)
+                .bind(&[
+                    JsValue::from_str(crate::showcase_2026::SHOWCASE_2026_KEY),
+                    JsValue::from_str(&now.to_rfc3339()),
+                    JsValue::from_f64(u8::from(manual) as f64),
+                    JsValue::from_f64(u8::from(engagement_enabled) as f64),
+                ])
+                .map_err(repository_error)?
+                .run()
+                .await
+                .map_err(repository_error)?;
+            let changes = result
+                .meta()
+                .map_err(repository_error)?
+                .and_then(|meta| meta.changes);
+            crate::repository::d1_update_changed_row(result.success(), result.error(), changes)
         }
 
         async fn load_run(

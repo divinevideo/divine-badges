@@ -883,3 +883,28 @@ fn unconfigured_engagement_skips_push_without_marking_sent() {
     assert!(second_receipt.record.winner_push_sent_at.is_some());
     assert!(second_receipt.record.broadcast_push_sent_at.is_some());
 }
+
+#[test]
+fn scheduled_release_only_runs_for_final_snapshot_in_launch_window() {
+    use divine_badges::showcase_publish::{scheduled_showcase_due, SHOWCASE_CRON};
+    assert!(include_str!("../wrangler.toml").contains(SHOWCASE_CRON));
+    let mut snapshot = embedded_showcase_2026().unwrap();
+    let start = snapshot.period_end_utc;
+    let end = Utc.with_ymd_and_hms(2027, 1, 8, 0, 0, 0).unwrap();
+    assert!(!scheduled_showcase_due(
+        &snapshot,
+        start - chrono::Duration::seconds(1)
+    ));
+    assert!(scheduled_showcase_due(&snapshot, start));
+    assert!(scheduled_showcase_due(
+        &snapshot,
+        end - chrono::Duration::seconds(1)
+    ));
+    assert!(!scheduled_showcase_due(&snapshot, end));
+    assert!(!scheduled_showcase_due(
+        &snapshot,
+        end + chrono::Duration::days(360)
+    ));
+    snapshot.status = ShowcaseStatus::Preview;
+    assert!(!scheduled_showcase_due(&snapshot, start));
+}

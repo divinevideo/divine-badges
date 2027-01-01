@@ -61,7 +61,11 @@ npm run check:wasm  # cargo check --target wasm32-unknown-unknown
 
 ## Configuration
 
-Runtime and deployment config live in `wrangler.toml`. The Worker is named `divine-badges`, is served at `badges.divine.video/*`, binds the D1 database as `DB`, and runs at minute 35 of every UTC hour (`crons = ["35 * * * *"]`). 00:35Z is the first attempt after daily aggregates settle; later hourly invocations are idempotent retries for incomplete closed-period runs and do not reissue completed awards.
+Runtime and deployment config live in `wrangler.toml`. The Worker is named `divine-badges`, is served at `badges.divine.video/*`, binds the D1 database as `DB`, and runs at minute 35 of every UTC hour for recurring awards. 00:35Z is the first attempt after daily aggregates settle; later hourly invocations are idempotent retries for incomplete closed-period runs and do not reissue completed awards.
+
+A separate quarter-hour trigger on January 1–7 UTC runs the approved 2026 showcase only after the final standings close and before 2027-01-08 UTC. It issues both badges, announces them in Discord and submits both campaigns when engagement is configured. Future years are outside this window. No HTTP request triggers the schedule.
+
+The scheduled and authenticated live publishers share a 20-minute D1 lease refreshed by each receipt. A live admin request during the lease returns 409. Dry runs remain read-only. The schedule resumes incomplete relay writes and keyed campaigns. If both awards are recorded and the Discord receipt is missing, check the channel before manual recovery via the authenticated publisher. A webhook may have succeeded without an acknowledgement.
 
 The scheduled issuer publishes the Diviner-of-the-day/week/month awards to the relay configured by `DIVINE_RELAY_URL`.
 
