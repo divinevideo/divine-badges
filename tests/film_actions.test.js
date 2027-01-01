@@ -3,47 +3,23 @@ import assert from "node:assert/strict";
 import { wireFilmActions } from "../public/films/share.js";
 
 function controls(nav = {}, fetchMedia) {
-  function button(copy) {
-    return { hidden: true, dataset: {copy}, addEventListener(event, callback) {
-      assert.equal(event, "click");
-      this.click = callback;
-    }};
-  }
-  const share = {...button(), textContent:"Share video"};
-  const caption = button("caption");
-  const link = button("link");
+  const share = { hidden:true, textContent:"Share video", addEventListener(event, callback) {
+    assert.equal(event, "click");
+    this.click = callback;
+  }};
   const status = {};
-  const manual = {select() {this.selected = true;}};
   const selectors = {
     "a[download]": {href:"/films/file.mp4", download:"file.mp4"},
-    "[data-send]":share, "[role=status]":status, textarea:manual,
+    "[data-send]":share, "[role=status]":status,
   };
-  wireFilmActions({
-    dataset:{page:"/reel/2026/2", caption:"Thanks, creator!"},
-    ownerDocument:{baseURI:"https://badges.divine.video/2026"},
-    querySelector: key => selectors[key],
-    querySelectorAll: () => [link,caption],
-  }, nav, fetchMedia);
-  return {share, caption, link, status, manual};
+  wireFilmActions({querySelector: key => selectors[key]}, nav, fetchMedia);
+  return {share, status};
 }
 
-test("copy a creator link or caption including the correct URL, without fetching video", async () => {
-  const copied = [];
-  const {link, caption, share} = controls({clipboard:{writeText:text=>copied.push(text)}});
-  assert.ok(share.hidden);
-  await link.click();
-  await caption.click();
-  const url = "https://badges.divine.video/reel/2026/2";
-  assert.deepEqual(copied, [url, "Thanks, creator!\n"+url]);
-});
-
-test("manual copy works if clipboard or file sharing is blocked", async () => {
-  const {manual, caption, share} = controls({canShare(){ throw Error(); },share(){}});
-  assert.ok(share.hidden);
-  await caption.click();
-  assert.ok(manual.selected);
-  assert.equal(manual.hidden,false);
-  assert.match(manual.value,/Thanks, creator!/);
+test("download is the only action when native file sharing is unavailable", () => {
+  assert.ok(controls().share.hidden);
+  assert.ok(controls({canShare(){ throw Error(); },share(){}}).share.hidden);
+  assert.ok(controls({canShare:()=>false,share(){}}).share.hidden);
 });
 
 test("prepare once on demand, retry after cancellation and release after sharing", async () => {
@@ -75,5 +51,5 @@ test("a missing MP4 never opens a share sheet",async () => {
   const {status,share} = controls({canShare:()=>true,share:assert.fail},async()=>new Response("html"));
   await share.click();
   assert.equal(share.disabled,false);
-  assert.match(status.textContent,/Download MP4/);
+  assert.match(status.textContent,/Download/);
 });

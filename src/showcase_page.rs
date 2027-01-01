@@ -109,44 +109,39 @@ pub(crate) fn film_rank(url: &str) -> Option<u8> {
         .find(|rank| url == format!("https://badges.divine.video/films/diviner-2026-{rank}.mp4"))
 }
 
-pub(crate) fn film_actions(creator: Option<(u8, &str)>, has_video: bool) -> String {
-    let (file, page, caption) = match creator {
-        Some((rank, name)) => (
-            format!("diviner-2026-{rank}.mp4"),
-            format!("/reel/2026/{rank}"),
-            format!("{name} took #{rank} in Divine’s 2026 countdown. Watch their highlights. #DivinerOfTheYear"),
-        ),
-        None => (
-            "countdown.mp4".to_string(),
-            "/2026".to_string(),
-            "Who made you hit replay in 2026? Watch BennyGoBoom! count down Divine’s top 10. #DivinerOfTheYear".to_string(),
-        ),
+pub(crate) fn film_actions(rank: Option<u8>, watch: bool) -> String {
+    let file = match rank {
+        Some(rank) => format!("diviner-2026-{rank}.mp4"),
+        None => "countdown.mp4".to_string(),
     };
-    let download = if has_video {
-        format!(
-            r#"<a href="/films/{file}" download="{file}">Download MP4</a>
-  <button type="button" data-send hidden>Share video</button>"#
-        )
+    let watch_link = if watch {
+        rank.and_then(showcase_reel_path)
+            .map(watch_reel_link)
+            .unwrap_or_default()
     } else {
         String::new()
     };
     format!(
-        r#"<div class="film-actions" data-page="{page}" data-caption="{caption}">
-  {download}
-  <button type="button" data-copy="link" hidden>Copy link</button>
-  <button type="button" data-copy="caption" hidden>Copy caption</button>
+        r#"<div class="film-actions">{watch_link}
+  <a href="/films/{file}" download="{file}">Download</a>
+  <button type="button" data-send hidden>Share video</button>
   <span role="status"></span>
-  <textarea aria-label="Text to copy" rows="4" readonly hidden></textarea>
-</div>"#,
-        caption = escape_html(&caption),
+</div>"#
     )
 }
 
+fn watch_reel_link(href: String) -> String {
+    format!(r#"<a class="watch-reel" href="{href}">Watch reel</a>"#)
+}
+
 fn creator_film_actions(creator: &ShowcaseCreator) -> String {
-    film_actions(
-        Some((creator.rank, &creator.best_display_name())),
-        film_rank(&creator.reel_mp4_url) == Some(creator.rank),
-    )
+    if film_rank(&creator.reel_mp4_url) == Some(creator.rank) {
+        film_actions(Some(creator.rank), true)
+    } else {
+        showcase_reel_path(creator.rank)
+            .map(watch_reel_link)
+            .unwrap_or_default()
+    }
 }
 
 pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
@@ -174,7 +169,7 @@ pub(crate) fn render_countdown_hero(on_showcase: bool) -> String {
     </button>
   </div>
 </header>"#,
-        actions = film_actions(None, true)
+        actions = film_actions(None, false)
     )
 }
 
@@ -206,22 +201,14 @@ fn render_winner_spotlight(
         .map(|issuer| {
             let href = format!("/b/30009:{issuer}:{}", DIVINER_OF_THE_YEAR_2026_AWARD.d_tag);
             format!(
-                r#"<a class="btn btn--badge" href="{href}">View #1 NIP-58 badge →</a>"#,
-                href = escape_html(&href),
-            )
-        })
-        .unwrap_or_default();
-    let share_reel_action = showcase_reel_path(winner.rank)
-        .map(|href| {
-            format!(
-                r#"<a class="btn btn--outline" href="{href}">Watch reel →</a>"#,
+                r#"<a class="profile-link" href="{href}">View badge →</a>"#,
                 href = escape_html(&href),
             )
         })
         .unwrap_or_default();
 
     format!(
-        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="actions"><a class="btn btn--primary" href="{profile_url}">Visit creator profile →</a>{badge_action}{share_reel_action}</div>{film}</section>"#,
+        r#"<section class="spotlight" aria-label="Diviner of the Year 2026 winner"><div class="spotlight-top"><div class="spotlight-id">{avatar}<div class="spotlight-heading"><span class="crown-pill">#1 · {badge_name}</span><h2><a href="{profile_url}">{name}</a></h2><p class="spotlight-desc">{badge_desc}</p>{win_tally}</div></div><img class="badge-art badge-art--hero" src="{badge_art}" alt="{badge_name}" width="120" height="120"></div><dl class="stats stats--hero"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Positive reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="winner-foot">{film}<div class="winner-links"><a class="profile-link" href="{profile_url}">View profile →</a>{badge_action}</div></div></section>"#,
         avatar = avatar,
         badge_name = escape_html(DIVINER_OF_THE_YEAR_2026_AWARD.badge_name),
         profile_url = escape_html(&profile_url),
@@ -237,7 +224,6 @@ fn render_winner_spotlight(
         videos = format_number(winner.videos_2026),
         video_reel = video_reel,
         badge_action = badge_action,
-        share_reel_action = share_reel_action,
         film = creator_film_actions(winner),
     )
 }
@@ -278,17 +264,8 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
         _ => "card--yellow",
     };
 
-    let share_reel_link = showcase_reel_path(creator.rank)
-        .map(|href| {
-            format!(
-                r#"<a class="profile-link" href="{href}">Watch reel →</a>"#,
-                href = escape_html(&href),
-            )
-        })
-        .unwrap_or_default();
-
     format!(
-        r#"<li class="creator-card {accent_class}" id="creator-{rank}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot"><a class="profile-link" href="{profile_url}">Open profile →</a>{share_reel_link}</div>{film}</li>"#,
+        r#"<li class="creator-card {accent_class}" id="creator-{rank}"><div class="card-head">{avatar}<div class="card-id"><span class="rank-pill">#{rank}</span><a class="creator-name" href="{profile_url}">{name}</a>{win_tally}</div></div><dl class="stats stats--card"><div><dt>Positive engagers</dt><dd>{engagers}</dd></div><div><dt>Reactors</dt><dd>{reactors}</dd></div><div><dt>Reposters</dt><dd>{reposters}</dd></div><div><dt>Commenters</dt><dd>{commenters}</dd></div><div><dt>Unique viewers</dt><dd>{viewers}</dd></div><div><dt>2026 videos</dt><dd>{videos}</dd></div></dl>{video_reel}<div class="card-foot">{film}</div></li>"#,
         accent_class = accent_class,
         rank = creator.rank,
         avatar = avatar,
@@ -302,7 +279,6 @@ fn render_creator_card(creator: &ShowcaseCreator, creator_base_url: &str) -> Str
         viewers = format_number(creator.unique_viewers),
         videos = format_number(creator.videos_2026),
         video_reel = video_reel,
-        share_reel_link = share_reel_link,
         film = creator_film_actions(creator),
     )
 }
@@ -547,12 +523,12 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .stats--card div{padding:9px 7px;border-radius:14px}
 .stats--card dt{font-size:.6rem;letter-spacing:0;line-height:1.2}
 .stats--card dd{font-size:clamp(1.02rem,1.25vw,1.18rem)}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.winner-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px 24px;padding-top:26px}
+.winner-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
+.winner-links a{padding:8px 0}
+.creator-name::after{content:" ↗";font-size:.75em}
 .btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:999px;border:2px solid var(--dark);font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.96rem;transition:transform .16s ease,box-shadow .16s ease,background .16s ease,color .16s ease}
 .btn:hover{transform:translate(-2px,-2px)}
-.btn--primary{background:var(--dark);color:var(--off);box-shadow:4px 4px 0 var(--green)}
-.btn--badge{background:var(--yellow);color:var(--dark);box-shadow:4px 4px 0 var(--dark)}
-.btn--outline{background:var(--off);color:var(--dark);box-shadow:4px 4px 0 var(--pink)}
 .btn--dark{background:var(--dark);color:var(--yellow);box-shadow:4px 4px 0 var(--green);white-space:nowrap}
 .follow-cta{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;background:var(--yellow);color:var(--dark);border:2px solid var(--dark);border-radius:24px;padding:24px 28px;box-shadow:7px 7px 0 var(--pink);margin-bottom:56px}
 .follow-cta-copy{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -589,7 +565,7 @@ h1,h2,h3,.display{font-family:'Bricolage Grotesque','Inter',sans-serif;font-weig
 .reel-play{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(7,36,27,.84);color:var(--yellow);display:grid;place-items:center;font-size:.7rem;line-height:1;border:1.5px solid rgba(249,247,246,.72)}
 .reel-title{position:absolute;left:0;right:0;bottom:0;padding:24px 8px 8px;background:linear-gradient(to top,rgba(7,36,27,.94),rgba(7,36,27,.5) 65%,transparent);color:var(--off);font-size:.74rem;font-weight:600;line-height:1.2}
 .reel-title-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card-foot{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:18px;padding-top:14px;border-top:1.5px solid rgba(7,36,27,.14)}
+.card-foot{margin-top:auto;padding-top:24px}
 .profile-link{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:.9rem;color:var(--dark);overflow-wrap:anywhere}
 .profile-link:hover{text-decoration:underline;text-decoration-thickness:2.5px;text-decoration-color:var(--purple);text-underline-offset:3px}
 .howto{padding:clamp(44px,7vw,96px) 0;border-top:2px solid rgba(208,251,203,.14);position:relative}
