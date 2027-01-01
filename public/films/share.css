@@ -1,0 +1,24 @@
+html { overflow-x:clip; }
+.annual-film { display:block; width:100%; height:100%; object-fit:contain; background:#020d0a; }
+@media(max-width:720px) {
+  .reel-layout { grid-template-columns:minmax(0,1fr); }
+  .reel-stage-frame { max-height:60svh; }
+  .reel-info, .reel-stage { min-width:0; }
+  .splat { opacity:.12; }
+}
+.film-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; width:100%; }
+.film-actions a, .film-actions button {
+  background:#d0fbcb; color:#07241b; border:2px solid #07241b; border-radius:30px;
+  padding:10px 15px; font:600 15px/1.35 Inter,system-ui,sans-serif; cursor:pointer; text-decoration:none;
+}
+.film-actions a { background:#fff140; }
+.film-actions a:hover, .film-actions button:hover { background:#27c58b; }
+.film-actions button:disabled { opacity:.65; cursor:progress; }
+.film-actions [role=status], .film-actions textarea { width:100%; font:500 15px/1.4 Inter,system-ui,sans-serif; }
+.film-actions [role=status]:empty { display:none; }
+.film-actions textarea { padding:10px; border-radius:12px; color:#07241b; background:white; }
+.film-actions :focus-visible { outline:3px solid currentColor; outline-offset:2px; box-shadow:0 0 0 6px #fff140; }
+.countdown-copy .film-actions { margin-top:14px; }
+@media(max-width:720px) {
+  .countdown-copy .film-actions { order:1; justify-content:center; margin:0; }
+}

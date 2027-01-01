@@ -47,7 +47,7 @@ mod wasm_entry {
     // Static assets serve the whole file even on Range requests. Let the
     // Workers cache slice the response so playback can seek without buffering
     // the film in Wasm. The asset ETag keeps separate edits out of each other's cache.
-    async fn serve_countdown(req: Request, env: Env) -> worker::Result<Response> {
+    async fn serve_film(req: Request, env: Env) -> worker::Result<Response> {
         let assets = env.service("ASSETS")?;
         let (Method::Get, Some(range)) = (req.method(), req.headers().get("Range")?) else {
             return assets.fetch_request(req).await;
@@ -88,8 +88,11 @@ mod wasm_entry {
     pub async fn fetch(req: Request, env: Env, _ctx: Context) -> worker::Result<Response> {
         let method = req.method();
         let path = req.path();
-        if path == "/films/countdown.mp4" && matches!(method, Method::Get | Method::Head) {
-            return serve_countdown(req, env).await;
+        if path.starts_with("/films/")
+            && path.ends_with(".mp4")
+            && matches!(method, Method::Get | Method::Head)
+        {
+            return serve_film(req, env).await;
         }
         if let Some(route) = classify_quest_route(path.as_str(), method.as_ref()) {
             return serve_quest(req, env, route).await;

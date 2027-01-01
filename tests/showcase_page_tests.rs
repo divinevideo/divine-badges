@@ -224,15 +224,15 @@ fn renders_share_reel_links_on_spotlight_top_10_cards_and_playable_reels() {
         render_showcase_2026_page(&snapshot, Some(TEST_ISSUER_PUBKEY), TEST_CREATOR_BASE_URL);
 
     assert!(
-        html.contains(r#"<a class="btn btn--outline" href="/reel/2026/1">Share reel →</a>"#),
-        "expected #1 spotlight Share reel button"
+        html.contains(r#"<a class="btn btn--outline" href="/reel/2026/1">Watch reel →</a>"#),
+        "expected #1 spotlight Watch reel button"
     );
     for rank in 1..=10 {
         let card_link =
-            format!(r#"<a class="profile-link" href="/reel/2026/{rank}">Share reel →</a>"#);
+            format!(r#"<a class="profile-link" href="/reel/2026/{rank}">Watch reel →</a>"#);
         assert!(
             html.contains(&card_link),
-            "expected Top 10 card Share reel link for rank #{rank}"
+            "expected Top 10 card Watch reel link for rank #{rank}"
         );
     }
     assert!(
@@ -277,11 +277,15 @@ fn countdown_precedes_results_on_both_showcase_routes() {
         assert!(html.contains(r#"<track kind="captions" srclang="en""#));
         assert!(html.contains(r##"href="#creators""##));
         assert!(html.contains(r#"id="creators""#));
+        assert!(html.contains(r#"download="countdown.mp4""#));
+        assert!(html.contains(r#"data-copy="caption""#));
         for asset in [
             "countdown.mp4",
             "countdown.jpg",
             "countdown.vtt",
             "countdown.css",
+            "share.css",
+            "share.js",
             "divine.svg",
         ] {
             assert!(html.contains(&format!("/films/{asset}")));
@@ -292,4 +296,23 @@ fn countdown_precedes_results_on_both_showcase_routes() {
             assert!(size > 0 && size < 25 * 1024 * 1024);
         }
     }
+}
+
+#[test]
+fn only_configured_creator_films_offer_video_sharing_on_the_results_page() {
+    let mut snapshot = embedded_showcase_2026().unwrap();
+    for entry in &mut snapshot.entries {
+        entry.reel_mp4_url.clear();
+    }
+    for rank in [1, 2] {
+        snapshot.entries[rank - 1].reel_mp4_url =
+            format!("https://badges.divine.video/films/diviner-2026-{rank}.mp4");
+    }
+    let html = render_showcase_2026_page(&snapshot, None, TEST_CREATOR_BASE_URL);
+    for rank in [1, 2] {
+        assert!(html.contains(&format!(r#"download="diviner-2026-{rank}.mp4""#)));
+        assert!(html.contains(&format!(r#"id="creator-{rank}""#)));
+    }
+    assert!(!html.contains("diviner-2026-3.mp4"));
+    assert!(html.contains(r#"data-page="/reel/2026/3""#));
 }

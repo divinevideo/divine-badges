@@ -799,3 +799,42 @@ fn showcase_2026_reel_launch_gate_matches_snapshot_public_window() {
         );
     }
 }
+
+#[test]
+fn annual_films_have_a_matching_player_poster_and_download_for_each_creator() {
+    let mut snapshot = embedded_showcase_2026().unwrap();
+    for rank in 1..=10 {
+        let filename = format!("diviner-2026-{rank}");
+        let url = format!("{TEST_PUBLIC_BASE_URL}/films/{filename}.mp4");
+        let idx = usize::from(rank - 1);
+        snapshot.entries[idx].reel_mp4_url = url.clone();
+        let view = build_showcase_2026_reel_view(
+            &snapshot,
+            rank,
+            TEST_CREATOR_BASE_URL,
+            TEST_PUBLIC_BASE_URL,
+            None,
+        )
+        .unwrap();
+        let html = render_reel_page(&view);
+        assert!(html.contains(&format!(
+            r#"src="/films/{filename}.mp4" poster="/films/{filename}.jpg""#
+        )));
+        assert!(html.contains(&format!(r#"download="{filename}.mp4""#)));
+        assert!(html.contains(&format!(r#"data-page="/reel/2026/{rank}""#)));
+        assert!(html.contains(&format!("/2026#creator-{rank}")));
+        // The clip switcher clears relative sources on .reel-stage-player.
+        assert!(html.contains(r#"class="annual-film" controls playsinline preload="none""#));
+        assert!(!html.contains(r#"class="reel-clip-btn""#));
+    }
+    snapshot.entries[0].reel_mp4_url = snapshot.entries[1].reel_mp4_url.clone();
+    let wrong = build_showcase_2026_reel_view(
+        &snapshot,
+        1,
+        TEST_CREATOR_BASE_URL,
+        TEST_PUBLIC_BASE_URL,
+        None,
+    )
+    .unwrap();
+    assert!(wrong.reel_mp4_url.is_none());
+}
